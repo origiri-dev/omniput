@@ -47,14 +47,15 @@ mod platform {
 
     const WM_MOUSELEAVE: u32 = 0x02A3;
 
+    use origiri_handles::{Cursor, Edge};
+
     use crate::control::{RefCommand, parse_command};
     use crate::image_store::{
         ImageStore, MAX_FOLDER_IMPORT, collect_image_paths, decode_image_bytes, decode_image_file,
         save_cached_png,
     };
     use crate::render::{
-        ChromeButton, HANDLE_PAD, HitZone, ResizeEdge, hit_test_pin, padded_surface_size,
-        render_pin_bgra,
+        ChromeButton, HANDLE_PAD, HitZone, hit_test_pin, padded_surface_size, render_pin_bgra,
     };
     use crate::state::{
         DEFAULT_INITIAL_MAX_SIDE, OPACITY_STEP, PinnedImageEntry, RefState, clamp_opacity,
@@ -92,7 +93,7 @@ mod platform {
         },
         Resize {
             pin_id: String,
-            edge: ResizeEdge,
+            edge: Edge,
             start_x: i32,
             start_y: i32,
             start_w: u32,
@@ -667,14 +668,13 @@ mod platform {
                     );
                     Some(match zone {
                         HitZone::Button(_) => IDC_HAND,
-                        HitZone::Resize(ResizeEdge::Top | ResizeEdge::Bottom) => IDC_SIZENS,
-                        HitZone::Resize(ResizeEdge::Left | ResizeEdge::Right) => IDC_SIZEWE,
-                        HitZone::Resize(ResizeEdge::TopLeft | ResizeEdge::BottomRight) => {
-                            IDC_SIZENWSE
-                        }
-                        HitZone::Resize(ResizeEdge::TopRight | ResizeEdge::BottomLeft) => {
-                            IDC_SIZENESW
-                        }
+                        HitZone::Resize(edge) => match edge.cursor() {
+                            Cursor::Vertical => IDC_SIZENS,
+                            Cursor::Horizontal => IDC_SIZEWE,
+                            Cursor::Falling => IDC_SIZENWSE,
+                            Cursor::Rising => IDC_SIZENESW,
+                            Cursor::Move | Cursor::Turn => IDC_ARROW,
+                        },
                         HitZone::Body if !pin.locked => IDC_SIZEALL,
                         HitZone::Body => IDC_ARROW,
                     })

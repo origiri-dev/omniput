@@ -2,6 +2,9 @@
 //! resizable HUD geometry, edge hit-testing, cursor clamping, and pinned anchor
 //! placement.
 
+use glam::Vec2;
+use origiri_handles::{Edge, Limits, Rect, edge_at};
+
 use crate::config::{
     GridOverlayConfig, GridResizeMode, MAX_GRID_COLUMNS, MAX_GRID_TILE_HEIGHT, MAX_GRID_TILE_WIDTH,
     MIN_GRID_COLUMNS, MIN_GRID_TILE_HEIGHT, MIN_GRID_TILE_WIDTH, OverlayAction, OverlayStyle,
@@ -446,68 +449,6 @@ pub fn compute_grid_layout_for_request(
     }
 }
 
-/// Interactive resize edge or corner of a resizable HUD window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ResizeEdge {
-    N,
-    S,
-    E,
-    W,
-    NE,
-    NW,
-    SE,
-    SW,
-}
-
-/// Hit-tests surface-local pointer coordinates `(x, y)` against the resize
-/// borders and corners of a `(width, height)` window.
-///
-/// Corners take precedence within `corner` pixels of two adjacent edges;
-/// cardinal edges match within `border` pixels of a single edge. Returns `None`
-/// for interior points or coordinates outside the window.
-pub fn hit_test_resize_edge(
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    border: f32,
-    corner: f32,
-) -> Option<ResizeEdge> {
-    if width <= 0.0 || height <= 0.0 || x < 0.0 || y < 0.0 || x > width || y > height {
-        return None;
-    }
-
-    let eff_border = border.max(0.0).min(width / 4.0).min(height / 4.0);
-    let eff_corner_x = corner.max(eff_border).min(width / 3.0);
-    let eff_corner_y = corner.max(eff_border).min(height / 3.0);
-
-    let on_left_border = x <= eff_border;
-    let on_right_border = x >= width - eff_border;
-    let on_top_border = y <= eff_border;
-    let on_bottom_border = y >= height - eff_border;
-
-    if !(on_left_border || on_right_border || on_top_border || on_bottom_border) {
-        return None;
-    }
-
-    let near_left = x <= eff_corner_x;
-    let near_right = x >= width - eff_corner_x;
-    let near_top = y <= eff_corner_y;
-    let near_bottom = y >= height - eff_corner_y;
-
-    match (near_left, near_right, near_top, near_bottom) {
-        (true, _, true, _) => Some(ResizeEdge::NW),
-        (_, true, true, _) => Some(ResizeEdge::NE),
-        (true, _, _, true) => Some(ResizeEdge::SW),
-        (_, true, _, true) => Some(ResizeEdge::SE),
-        _ if on_top_border => Some(ResizeEdge::N),
-        _ if on_bottom_border => Some(ResizeEdge::S),
-        _ if on_left_border => Some(ResizeEdge::W),
-        _ if on_right_border => Some(ResizeEdge::E),
-        _ => None,
-    }
-}
-
 /// Returns `true` when surface-local `(x, y)` lies in the top chrome button
 /// zones of a pinned HUD of width `width` (top-left Lock/Unlock always, plus
 /// top-right Reset/Close when unlocked).
@@ -527,15 +468,13 @@ pub fn hit_test_pinned_resize_edge(
     width: f32,
     height: f32,
     locked: bool,
-) -> Option<ResizeEdge> {
+) -> Option<Edge> {
     if locked || is_point_on_pinned_chrome_buttons(x, y, width, false) {
         return None;
     }
-    hit_test_resize_edge(
-        x,
-        y,
-        width,
-        height,
+    edge_at(
+        Vec2::new(x, y),
+        Vec2::new(width, height),
         RESIZE_BORDER_THICKNESS,
         RESIZE_CORNER_SIZE,
     )
@@ -547,54 +486,33 @@ pub fn hit_test_pinned_resize_edge(
 /// `work_area = (left, top, right, bottom)`.
 pub fn compute_resized_rect(
     start_rect: (i32, i32, i32, i32),
-    edge: ResizeEdge,
+    edge: Edge,
     dx: i32,
     dy: i32,
     min_size: (i32, i32),
     max_size: (i32, i32),
     work_area: (i32, i32, i32, i32),
 ) -> (i32, i32, i32, i32) {
-    let (start_x, start_y, start_w, start_h) = start_rect;
-    let (work_left, work_top, work_right, work_bottom) = work_area;
-    let min_w = min_size.0.max(1);
-    let min_h = min_size.1.max(1);
-    let max_w = max_size.0.max(min_w);
-    let max_h = max_size.1.max(min_h);
-
-    let mut left = start_x;
-    let mut top = start_y;
-    let mut right = start_x + start_w.max(min_w);
-    let mut bottom = start_y + start_h.max(min_h);
-
-    match edge {
-        ResizeEdge::W | ResizeEdge::NW | ResizeEdge::SW => {
-            let min_left = work_left.max(right - max_w);
-            let max_left = (right - min_w).max(min_left);
-            left = (start_x + dx).clamp(min_left, max_left);
-        }
-        ResizeEdge::E | ResizeEdge::NE | ResizeEdge::SE => {
-            let min_right = left + min_w;
-            let max_right = work_right.min(left + max_w).max(min_right);
-            right = (right + dx).clamp(min_right, max_right);
-        }
-        ResizeEdge::N | ResizeEdge::S => {}
-    }
-
-    match edge {
-        ResizeEdge::N | ResizeEdge::NW | ResizeEdge::NE => {
-            let min_top = work_top.max(bottom - max_h);
-            let max_top = (bottom - min_h).max(min_top);
-            top = (start_y + dy).clamp(min_top, max_top);
-        }
-        ResizeEdge::S | ResizeEdge::SW | ResizeEdge::SE => {
-            let min_bottom = top + min_h;
-            let max_bottom = work_bottom.min(top + max_h).max(min_bottom);
-            bottom = (bottom + dy).clamp(min_bottom, max_bottom);
-        }
-        ResizeEdge::E | ResizeEdge::W => {}
-    }
-
-    (left, top, right - left, bottom - top)
+    let vec = |(x, y): (i32, i32)| Vec2::new(x as f32, y as f32);
+    let (x, y, width, height) = start_rect;
+    let (left, top, right, bottom) = work_area;
+    let least = vec(min_size).max(Vec2::ONE);
+    let start = Rect {
+        min: vec((x, y)),
+        max: vec((x, y)) + vec((width, height)).max(least),
+    };
+    let limits = Limits {
+        least,
+        most: vec(max_size),
+        ratio: None,
+        area: Some(Rect {
+            min: vec((left, top)),
+            max: vec((right, bottom)),
+        }),
+    };
+    let made = origiri_handles::resize(start, edge, vec((dx, dy)), &limits);
+    let (at, size) = (made.min.round().as_ivec2(), made.size().round().as_ivec2());
+    (at.x, at.y, size.x, size.y)
 }
 
 /// Anchors the opposite edge(s) of a resized rectangle after layout clamping
@@ -603,19 +521,22 @@ pub fn compute_resized_rect(
 /// `work_area = (left, top, right, bottom)`.
 pub fn anchor_resized_origin(
     start_rect: (i32, i32, i32, i32),
-    edge: ResizeEdge,
+    edge: Edge,
     actual_w: i32,
     actual_h: i32,
     work_area: (i32, i32, i32, i32),
 ) -> (i32, i32) {
     let (start_x, start_y, start_w, start_h) = start_rect;
-    let raw_x = match edge {
-        ResizeEdge::W | ResizeEdge::NW | ResizeEdge::SW => start_x + start_w - actual_w,
-        _ => start_x,
+    let outward = edge.outward();
+    let raw_x = if outward.x < 0.0 {
+        start_x + start_w - actual_w
+    } else {
+        start_x
     };
-    let raw_y = match edge {
-        ResizeEdge::N | ResizeEdge::NW | ResizeEdge::NE => start_y + start_h - actual_h,
-        _ => start_y,
+    let raw_y = if outward.y < 0.0 {
+        start_y + start_h - actual_h
+    } else {
+        start_y
     };
     clamp_top_left_origin((raw_x, raw_y), actual_w, actual_h, work_area)
 }
@@ -914,50 +835,6 @@ mod tests {
     }
 
     #[test]
-    fn hit_test_resize_edge_detects_all_edges_corners_and_interior() {
-        let (w, h) = (300.0, 200.0);
-        let (b, c) = (RESIZE_BORDER_THICKNESS, RESIZE_CORNER_SIZE);
-
-        assert_eq!(
-            hit_test_resize_edge(2.0, 2.0, w, h, b, c),
-            Some(ResizeEdge::NW)
-        );
-        assert_eq!(
-            hit_test_resize_edge(298.0, 2.0, w, h, b, c),
-            Some(ResizeEdge::NE)
-        );
-        assert_eq!(
-            hit_test_resize_edge(2.0, 198.0, w, h, b, c),
-            Some(ResizeEdge::SW)
-        );
-        assert_eq!(
-            hit_test_resize_edge(298.0, 198.0, w, h, b, c),
-            Some(ResizeEdge::SE)
-        );
-
-        assert_eq!(
-            hit_test_resize_edge(150.0, 2.0, w, h, b, c),
-            Some(ResizeEdge::N)
-        );
-        assert_eq!(
-            hit_test_resize_edge(150.0, 198.0, w, h, b, c),
-            Some(ResizeEdge::S)
-        );
-        assert_eq!(
-            hit_test_resize_edge(2.0, 100.0, w, h, b, c),
-            Some(ResizeEdge::W)
-        );
-        assert_eq!(
-            hit_test_resize_edge(298.0, 100.0, w, h, b, c),
-            Some(ResizeEdge::E)
-        );
-
-        assert_eq!(hit_test_resize_edge(150.0, 100.0, w, h, b, c), None);
-        assert_eq!(hit_test_resize_edge(-1.0, 10.0, w, h, b, c), None);
-        assert_eq!(hit_test_resize_edge(301.0, 10.0, w, h, b, c), None);
-    }
-
-    #[test]
     fn compute_resized_rect_anchors_opposite_edges_and_clamps_bounds() {
         let work = (0, 32, 1920, 1080);
         let start = (400, 200, 300, 200);
@@ -966,19 +843,19 @@ mod tests {
 
         // Dragging SE expands right and bottom.
         assert_eq!(
-            compute_resized_rect(start, ResizeEdge::SE, 50, 40, min_s, max_s, work),
+            compute_resized_rect(start, Edge::BottomRight, 50, 40, min_s, max_s, work),
             (400, 200, 350, 240)
         );
 
         // Dragging NW past min_size clamps against anchored bottom-right (700, 400).
         assert_eq!(
-            compute_resized_rect(start, ResizeEdge::NW, 500, 500, min_s, max_s, work),
+            compute_resized_rect(start, Edge::TopLeft, 500, 500, min_s, max_s, work),
             (600, 320, 100, 80)
         );
 
         // Dragging N past work_area top (32) clamps to top = 32, preserving bottom = 400.
         assert_eq!(
-            compute_resized_rect(start, ResizeEdge::N, 0, -300, min_s, max_s, work),
+            compute_resized_rect(start, Edge::Top, 0, -300, min_s, max_s, work),
             (400, 32, 300, 368)
         );
 
@@ -986,7 +863,7 @@ mod tests {
         assert_eq!(
             compute_resized_rect(
                 (600, 200, 300, 200),
-                ResizeEdge::W,
+                Edge::Left,
                 -700,
                 0,
                 min_s,
@@ -1100,27 +977,27 @@ mod tests {
         assert!(!is_point_on_pinned_chrome_buttons(120.0, 3.0, w, false));
         assert_eq!(
             hit_test_pinned_resize_edge(120.0, 3.0, w, h, false),
-            Some(ResizeEdge::N)
+            Some(Edge::Top)
         );
 
         // Bottom-left and bottom-right corners still trigger SW and SE resize.
         assert_eq!(
             hit_test_pinned_resize_edge(3.0, 158.0, w, h, false),
-            Some(ResizeEdge::SW)
+            Some(Edge::BottomLeft)
         );
         assert_eq!(
             hit_test_pinned_resize_edge(238.0, 158.0, w, h, false),
-            Some(ResizeEdge::SE)
+            Some(Edge::BottomRight)
         );
 
         // Left and right edges below the top chrome bar still trigger W and E resize.
         assert_eq!(
             hit_test_pinned_resize_edge(2.0, PINNED_BAR_HEIGHT + 4.0, w, h, false),
-            Some(ResizeEdge::W)
+            Some(Edge::Left)
         );
         assert_eq!(
             hit_test_pinned_resize_edge(238.0, PINNED_BAR_HEIGHT + 4.0, w, h, false),
-            Some(ResizeEdge::E)
+            Some(Edge::Right)
         );
 
         // When locked, all resize edges/corners are disabled; only the top-left lock button matches chrome.
@@ -1138,17 +1015,17 @@ mod tests {
 
         // West resize that reflowed to 220px wide keeps right edge at 700 -> x = 480.
         assert_eq!(
-            anchor_resized_origin(start, ResizeEdge::W, 220, 200, work),
+            anchor_resized_origin(start, Edge::Left, 220, 200, work),
             (480, 200)
         );
         // North-West resize that ended up 250x240 keeps bottom-right at (700, 400) -> (450, 160).
         assert_eq!(
-            anchor_resized_origin(start, ResizeEdge::NW, 250, 240, work),
+            anchor_resized_origin(start, Edge::TopLeft, 250, 240, work),
             (450, 160)
         );
         // South-East resize keeps top-left at (400, 200).
         assert_eq!(
-            anchor_resized_origin(start, ResizeEdge::SE, 360, 260, work),
+            anchor_resized_origin(start, Edge::BottomRight, 360, 260, work),
             (400, 200)
         );
     }

@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use glam::Vec2;
 use omniput_module_sdk::control::user_state_file_path;
+use origiri_handles::{Edge, Limits, Rect};
 use serde::{Deserialize, Serialize};
 
 const STATE_FILE_NAME: &str = "ref-state.ctmt";
@@ -101,63 +103,40 @@ impl PinnedImageEntry {
         start_h: u32,
         nat_w: u32,
         nat_h: u32,
-        edge: crate::render::ResizeEdge,
+        edge: Edge,
         dx: i32,
         dy: i32,
         max_w: u32,
         max_h: u32,
     ) -> (i32, i32, u32, u32) {
-        use crate::render::ResizeEdge;
-
-        let sw = start_w.max(1) as f64;
-        let sh = start_h.max(1) as f64;
-        let denom = sw * sw + sh * sh;
-
-        let (raw_scale, anchor_right, anchor_bottom) = match edge {
-            ResizeEdge::Right => ((sw + dx as f64) / sw, false, false),
-            ResizeEdge::Left => ((sw - dx as f64) / sw, true, false),
-            ResizeEdge::Bottom => ((sh + dy as f64) / sh, false, false),
-            ResizeEdge::Top => ((sh - dy as f64) / sh, false, true),
-            ResizeEdge::BottomRight => {
-                let rw = sw + dx as f64;
-                let rh = sh + dy as f64;
-                ((rw * sw + rh * sh) / denom, false, false)
-            }
-            ResizeEdge::BottomLeft => {
-                let rw = sw - dx as f64;
-                let rh = sh + dy as f64;
-                ((rw * sw + rh * sh) / denom, true, false)
-            }
-            ResizeEdge::TopRight => {
-                let rw = sw + dx as f64;
-                let rh = sh - dy as f64;
-                ((rw * sw + rh * sh) / denom, false, true)
-            }
-            ResizeEdge::TopLeft => {
-                let rw = sw - dx as f64;
-                let rh = sh - dy as f64;
-                ((rw * sw + rh * sh) / denom, true, true)
-            }
+        let start = Rect::new(
+            start_x as f32,
+            start_y as f32,
+            start_w as f32,
+            start_h as f32,
+        );
+        let least = Vec2::splat(MIN_PIN_SIZE as f32);
+        let ratio = nat_w.max(1) as f32 / nat_h.max(1) as f32;
+        let limits = Limits {
+            least,
+            most: Vec2::new(max_w as f32, max_h as f32).max(least),
+            ratio: Some(ratio),
+            area: None,
         };
+        let by = Vec2::new(dx as f32, dy as f32);
+        let made = origiri_handles::resize(start, edge, by, &limits).size();
 
-        let aspect = (nat_w.max(1) as f64) / (nat_h.max(1) as f64);
-        let max_wf = max_w.max(MIN_PIN_SIZE) as f64;
-        let max_hf = max_h.max(MIN_PIN_SIZE) as f64;
-        let min_scale = (MIN_PIN_SIZE as f64 / sw).max(MIN_PIN_SIZE as f64 / sh);
-        let max_scale = (max_wf / sw).min(max_hf / sh).max(min_scale);
-        let s = raw_scale.clamp(min_scale, max_scale);
-
-        let new_w = (sw * s).round().clamp(MIN_PIN_SIZE as f64, max_wf) as u32;
-        let new_h = ((new_w as f64) / aspect)
-            .round()
-            .clamp(MIN_PIN_SIZE as f64, max_hf) as u32;
-
-        let new_x = if anchor_right {
+        // Whole pixels, the height from the width: so the image keeps its
+        // proportions, and the opposite side its place.
+        let new_w = made.x.round() as u32;
+        let new_h = ((new_w as f32 / ratio).round() as u32).max(MIN_PIN_SIZE);
+        let outward = edge.outward();
+        let new_x = if outward.x < 0.0 {
             start_x + (start_w as i32 - new_w as i32)
         } else {
             start_x
         };
-        let new_y = if anchor_bottom {
+        let new_y = if outward.y < 0.0 {
             start_y + (start_h as i32 - new_h as i32)
         } else {
             start_y
@@ -469,7 +448,7 @@ mod tests {
             200,
             1200,
             600,
-            crate::render::ResizeEdge::BottomRight,
+            Edge::BottomRight,
             100,
             50,
             1920,
@@ -485,7 +464,7 @@ mod tests {
             200,
             1200,
             600,
-            crate::render::ResizeEdge::TopLeft,
+            Edge::TopLeft,
             -100,
             -50,
             1920,

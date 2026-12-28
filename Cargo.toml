@@ -61,6 +61,7 @@ omniput-surface        = { path = "crates/omniput-surface" }
 # --- Crates.io ---
 clap = { version = "4.6", features = ["derive"] }
 cotomet = { git = "https://github.com/tomet-lang/tomet.git", package = "cotomet" }
+glam = "0.33"
 image = { version = "0.25.10", default-features = false, features = [
   "png",
   "jpeg",
@@ -85,11 +86,12 @@ thiserror = "2.0"
 # --- Git ---
 origiri = { git = "https://github.com/origiri-dev/origiri-frameworks.git", package = "origiri" }
 origiri-build = { git = "https://github.com/origiri-dev/origiri-frameworks.git", package = "origiri-build" }
+origiri-handles = { git = "https://github.com/origiri-dev/origiri-frameworks.git", package = "origiri-handles" }
 origiri-installer = { git = "https://github.com/origiri-dev/origiri-frameworks.git", package = "origiri-installer" }
 origiri-installer-msi = { git = "https://github.com/origiri-dev/origiri-frameworks.git", package = "origiri-installer-msi" }
 origiri-keyboard = { git = "https://github.com/origiri-dev/origiri-frameworks.git", package = "origiri-keyboard" }
 origiri-overlay = { git = "https://github.com/origiri-dev/origiri-frameworks.git", package = "origiri-overlay" }
 origiri-theme = { git = "https://github.com/origiri-dev/origiri-frameworks.git", package = "origiri-theme", features = [
-  "os",
+  "system",
 ] }
 origiri-windows = { git = "https://github.com/origiri-dev/origiri-frameworks.git", package = "origiri-windows" }

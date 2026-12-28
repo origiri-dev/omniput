@@ -3,7 +3,7 @@ import { Icon, TablerIcons } from "@origiri-icons/icons.slint";
 import { Grip } from "@origiri/paint/grip.slint";
 import { Raised } from "@origiri/paint/raised.slint";
 import { Track } from "@origiri/paint/track.slint";
-import { IconButton } from "@origiri/widgets/icon_button.slint";
+import { ActionIconButton } from "@origiri/widgets/action_icon_button.slint";
 import { PressableFace } from "@origiri/assembly/pressable_face.slint";
 
 export { Tokens }
@@ -485,7 +485,7 @@ component FileActions inherits HorizontalLayout {
 
     VerticalLayout {
         alignment: center;
-        IconButton {
+        ActionIconButton {
             size: Tokens.control-height;
             icon: TablerIcons.download;
             ground: Ground.raised;
@@ -496,7 +496,7 @@ component FileActions inherits HorizontalLayout {
 
     VerticalLayout {
         alignment: center;
-        IconButton {
+        ActionIconButton {
             size: Tokens.control-height;
             icon: TablerIcons.trash;
             icon-hover-color: Tokens.destructive;

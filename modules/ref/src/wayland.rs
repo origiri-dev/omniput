@@ -19,6 +19,7 @@ use omniput_module_sdk::control::{
 };
 use omniput_surface::picker;
 use omniput_surface::wayland_shm::ShmBuffer;
+use origiri_handles::{Cursor, Edge};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use wayland_client::protocol::wl_buffer::WlBuffer;
 use wayland_client::protocol::wl_compositor::WlCompositor;
@@ -55,8 +56,7 @@ use crate::image_store::{
     parse_uri_list, save_cached_png,
 };
 use crate::render::{
-    ChromeButton, HANDLE_PAD, HitZone, ResizeEdge, hit_test_pin, padded_surface_size,
-    render_pin_bgra,
+    ChromeButton, HANDLE_PAD, HitZone, hit_test_pin, padded_surface_size, render_pin_bgra,
 };
 use crate::state::{
     DEFAULT_INITIAL_MAX_SIDE, OPACITY_STEP, PinnedImageEntry, RefState, clamp_opacity,
@@ -122,7 +122,7 @@ enum DragMode {
     },
     Resize {
         pin_id: String,
-        edge: ResizeEdge,
+        edge: Edge,
         start_x: i32,
         start_y: i32,
         start_w: u32,
@@ -679,10 +679,13 @@ impl WaylandApp {
         );
         let shape = match zone {
             HitZone::Button(_) => Shape::Pointer,
-            HitZone::Resize(ResizeEdge::Top | ResizeEdge::Bottom) => Shape::NsResize,
-            HitZone::Resize(ResizeEdge::Left | ResizeEdge::Right) => Shape::EwResize,
-            HitZone::Resize(ResizeEdge::TopLeft | ResizeEdge::BottomRight) => Shape::NwseResize,
-            HitZone::Resize(ResizeEdge::TopRight | ResizeEdge::BottomLeft) => Shape::NeswResize,
+            HitZone::Resize(edge) => match edge.cursor() {
+                Cursor::Vertical => Shape::NsResize,
+                Cursor::Horizontal => Shape::EwResize,
+                Cursor::Falling => Shape::NwseResize,
+                Cursor::Rising => Shape::NeswResize,
+                Cursor::Move | Cursor::Turn => Shape::Default,
+            },
             HitZone::Body if !pin.locked => Shape::Grab,
             HitZone::Body => Shape::Default,
         };

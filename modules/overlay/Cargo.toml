@@ -15,11 +15,13 @@ unsafe_op_in_unsafe_fn = "deny"
 [dependencies]
 clap               = { workspace = true }
 cotomet            = { workspace = true }
+glam               = { workspace = true }
 omniput-ipc        = { workspace = true }
 omniput-module-sdk = { workspace = true }
 omniput-proto      = { workspace = true }
 omniput-surface    = { workspace = true }
 origiri            = { workspace = true }
+origiri-handles    = { workspace = true }
 origiri-overlay    = { workspace = true }
 serde              = { workspace = true }
 slint              = { workspace = true, features = ["std", "backend-winit"] }

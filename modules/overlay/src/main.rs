@@ -393,6 +393,7 @@ mod winit_app {
     use std::time::{Duration, Instant};
 
     use omniput_ipc::IpcEndpoint;
+    use origiri_handles::Edge;
     use slint::{ComponentHandle, LogicalSize, PhysicalPosition, Timer, TimerMode};
 
     use crate::config::{
@@ -401,9 +402,9 @@ mod winit_app {
     };
     use crate::grid::{
         GridLayout, GridLayoutRequest, OUTER_PADDING, OverlaySection, PINNED_BAR_GAP,
-        PINNED_BAR_HEIGHT, ResizeEdge, anchor_resized_origin, clamp_rect_origin,
-        clamp_top_left_origin, compute_grid_layout_for_request, compute_pinned_origin,
-        compute_resized_rect, hit_test_pinned_resize_edge,
+        PINNED_BAR_HEIGHT, anchor_resized_origin, clamp_rect_origin, clamp_top_left_origin,
+        compute_grid_layout_for_request, compute_pinned_origin, compute_resized_rect,
+        hit_test_pinned_resize_edge,
     };
     use crate::radial::{
         MenuMode, PopupPolarGeometry, RadialSession, SessionOutcome, clamp_window_origin,
@@ -429,7 +430,7 @@ mod winit_app {
         },
         Resize {
             overlay_id: String,
-            edge: ResizeEdge,
+            edge: Edge,
             start_cursor: (i32, i32),
             start_rect: (i32, i32, i32, i32),
             current_rect: (i32, i32, i32, i32),

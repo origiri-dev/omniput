@@ -1,10 +1,10 @@
 import { Tokens, Ground } from "@origiri/tokens.slint";
 import { Icon, TablerIcons } from "@origiri-icons/icons.slint";
 import {
+    ActionIconButton,
     Badge,
     Card,
     DisclosureHeader,
-    IconButton,
     MenuButton,
     ReorderHandle,
     ReorderItem,
@@ -72,9 +72,9 @@ export component OverlaySectionEditor inherits ReorderItem {
             VerticalLayout {
                 alignment: center;
 
-                IconButton {
+                ActionIconButton {
                     icon: TablerIcons.plus;
-                    accessible-label: "Add tile to " + root.title;
+                    text: "Add tile to " + root.title;
                     clicked => { root.add-item(); }
                 }
             }
@@ -85,7 +85,7 @@ export component OverlaySectionEditor inherits ReorderItem {
                 MenuButton {
                     icon: TablerIcons.dots;
                     accessible-label: "Actions for " + root.title;
-                    items: [{ kind: "item", label: "Delete section", enabled: true }];
+                    items: [{ label: "Delete section", enabled: true }];
                     triggered(i) => { root.deleted(); }
                 }
             }
@@ -187,7 +187,7 @@ export component OverlaySectionEditor inherits ReorderItem {
                                 MenuButton {
                                     icon: TablerIcons.dots;
                                     accessible-label: "Actions for " + item.label;
-                                    items: [{ kind: "item", label: "Delete tile", enabled: true }];
+                                    items: [{ label: "Delete tile", enabled: true }];
                                     triggered(i) => { root.item-deleted(item-index); }
                                 }
                             }

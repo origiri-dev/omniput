@@ -1892,6 +1892,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "glam"
+version = "0.33.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37bfe73dc8ec21f54d181e5a60554327ec3f1c600c455a75ccbfc65d2106a6c4"
+
+[[package]]
 name = "glob"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1986,7 +1992,7 @@ dependencies = [
  "log",
  "presser",
  "thiserror 2.0.21",
- "windows 0.54.0",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -4150,6 +4156,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "cotomet",
+ "glam",
  "memfd",
  "omniput-ipc",
  "omniput-module-sdk",
@@ -4157,6 +4164,7 @@ dependencies = [
  "omniput-surface",
  "origiri",
  "origiri-build",
+ "origiri-handles",
  "origiri-overlay",
  "raw-window-handle",
  "rustix 1.1.6",
@@ -4185,12 +4193,15 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "cotomet",
+ "glam",
  "image",
  "omniput-ipc",
  "omniput-module-sdk",
  "omniput-surface",
  "origiri",
  "origiri-build",
+ "origiri-handles",
+ "origiri-theme",
  "rustix 1.1.6",
  "serde",
  "slint",
@@ -4292,12 +4303,12 @@ dependencies = [
 [[package]]
 name = "origiri"
 version = "0.1.0"
-source = "git+https://github.com/origiri-dev/origiri-frameworks.git#a428ba5fad858a0b8dad5189a437353e8b31ce62"
+source = "git+https://github.com/origiri-dev/origiri-frameworks.git#db7b548407f6f7786d627dbd219755917ae8580b"
 
 [[package]]
 name = "origiri-build"
 version = "0.1.0"
-source = "git+https://github.com/origiri-dev/origiri-frameworks.git#a428ba5fad858a0b8dad5189a437353e8b31ce62"
+source = "git+https://github.com/origiri-dev/origiri-frameworks.git#db7b548407f6f7786d627dbd219755917ae8580b"
 dependencies = [
  "origiri",
  "origiri-icons",
@@ -4305,9 +4316,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "origiri-handles"
+version = "0.1.0"
+source = "git+https://github.com/origiri-dev/origiri-frameworks.git#db7b548407f6f7786d627dbd219755917ae8580b"
+dependencies = [
+ "glam",
+]
+
+[[package]]
 name = "origiri-icons"
 version = "0.1.0"
-source = "git+https://github.com/origiri-dev/origiri-frameworks.git#a428ba5fad858a0b8dad5189a437353e8b31ce62"
+source = "git+https://github.com/origiri-dev/origiri-frameworks.git#db7b548407f6f7786d627dbd219755917ae8580b"
 dependencies = [
  "flate2",
 ]
@@ -4315,12 +4334,12 @@ dependencies = [
 [[package]]
 name = "origiri-installer"
 version = "0.1.0"
-source = "git+https://github.com/origiri-dev/origiri-frameworks.git#a428ba5fad858a0b8dad5189a437353e8b31ce62"
+source = "git+https://github.com/origiri-dev/origiri-frameworks.git#db7b548407f6f7786d627dbd219755917ae8580b"
 
 [[package]]
 name = "origiri-installer-msi"
 version = "0.1.0"
-source = "git+https://github.com/origiri-dev/origiri-frameworks.git#a428ba5fad858a0b8dad5189a437353e8b31ce62"
+source = "git+https://github.com/origiri-dev/origiri-frameworks.git#db7b548407f6f7786d627dbd219755917ae8580b"
 dependencies = [
  "origiri-installer",
  "windows-sys 0.61.2",
@@ -4329,7 +4348,7 @@ dependencies = [
 [[package]]
 name = "origiri-keyboard"
 version = "0.1.0"
-source = "git+https://github.com/origiri-dev/origiri-frameworks.git#a428ba5fad858a0b8dad5189a437353e8b31ce62"
+source = "git+https://github.com/origiri-dev/origiri-frameworks.git#db7b548407f6f7786d627dbd219755917ae8580b"
 dependencies = [
  "serde",
  "serde_json",
@@ -4338,12 +4357,12 @@ dependencies = [
 [[package]]
 name = "origiri-overlay"
 version = "0.1.0"
-source = "git+https://github.com/origiri-dev/origiri-frameworks.git#a428ba5fad858a0b8dad5189a437353e8b31ce62"
+source = "git+https://github.com/origiri-dev/origiri-frameworks.git#db7b548407f6f7786d627dbd219755917ae8580b"
 
 [[package]]
 name = "origiri-theme"
 version = "0.1.0"
-source = "git+https://github.com/origiri-dev/origiri-frameworks.git#a428ba5fad858a0b8dad5189a437353e8b31ce62"
+source = "git+https://github.com/origiri-dev/origiri-frameworks.git#db7b548407f6f7786d627dbd219755917ae8580b"
 dependencies = [
  "block2 0.6.2",
  "dark-light",
@@ -4362,7 +4381,7 @@ dependencies = [
 [[package]]
 name = "origiri-windows"
 version = "0.1.0"
-source = "git+https://github.com/origiri-dev/origiri-frameworks.git#a428ba5fad858a0b8dad5189a437353e8b31ce62"
+source = "git+https://github.com/origiri-dev/origiri-frameworks.git#db7b548407f6f7786d627dbd219755917ae8580b"
 dependencies = [
  "raw-window-handle",
  "windows-sys 0.61.2",
@@ -4753,7 +4772,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6e4d69d0fa3e7f6f9cf6b53a0e83e4fc99ba3586f65ce166cff30bd13bb4ad2"
 dependencies = [
  "heck",
- "itertools 0.13.0",
+ "itertools 0.15.0",
  "log",
  "multimap",
  "petgraph",
@@ -4772,7 +4791,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools 0.13.0",
+ "itertools 0.15.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -6820,7 +6839,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

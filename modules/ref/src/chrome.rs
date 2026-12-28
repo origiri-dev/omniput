@@ -10,7 +10,8 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 
 use omniput_surface::slint_sw::{MultiWindowPlatform, premultiplied_rgba_to_bgra};
-use omniput_surface::theme::{ResolvedTheme, resolve_system, to_slint_color};
+use omniput_surface::theme::resolve_system;
+use origiri_theme::HandleTokens;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor};
 use slint::{ComponentHandle, PhysicalSize};
 
@@ -19,9 +20,9 @@ use crate::{RefChromeButton, Tokens};
 
 pub const CHROME_BTN_SIZE: u32 = 24;
 
-/// Cached `origiri` button sprites (24x24 premultiplied BGRA8) and accent color.
+/// Cached `origiri` button sprites (24x24 premultiplied BGRA8) and the look of the handles.
 pub struct ChromeAssets {
-    pub accent_bgra: [u8; 4],
+    pub handles: HandleTokens,
     pub opacity_down: Vec<u8>,
     pub opacity_up: Vec<u8>,
     pub lock_unlocked: Vec<u8>,
@@ -45,20 +46,6 @@ static CHROME_ASSETS: OnceLock<ChromeAssets> = OnceLock::new();
 
 pub fn chrome_assets() -> &'static ChromeAssets {
     CHROME_ASSETS.get_or_init(render_chrome_assets)
-}
-
-fn apply_tokens(window: &RefChromeButton, theme: &ResolvedTheme) {
-    let tokens = window.global::<Tokens>();
-    origiri::push_color_tokens!(&tokens, theme.colors, to_slint_color);
-    tokens.set_corner_radius(theme.shape.corner_radius_px);
-    tokens.set_border_width(theme.shape.border_width_px);
-    tokens.set_spacing_small(theme.spacing.small_px);
-    tokens.set_spacing_medium(theme.spacing.medium_px);
-    tokens.set_spacing_large(theme.spacing.large_px);
-    tokens.set_anim_very_short(theme.animation.very_short_ms);
-    tokens.set_anim_short(theme.animation.short_ms);
-    tokens.set_anim_long(theme.animation.long_ms);
-    tokens.set_anim_very_long(theme.animation.very_long_ms);
 }
 
 fn render_variant(
@@ -87,8 +74,7 @@ fn render_variant(
 
 fn render_chrome_assets() -> ChromeAssets {
     let theme = resolve_system();
-    let accent = theme.colors.accent;
-    let accent_bgra = [accent.b, accent.g, accent.r, 240];
+    let handles = theme.handles();
 
     let windows: Rc<RefCell<VecDeque<Rc<MinimalSoftwareWindow>>>> =
         Rc::new(RefCell::new(VecDeque::new()));
@@ -97,7 +83,7 @@ fn render_chrome_assets() -> ChromeAssets {
     let Ok(component) = RefChromeButton::new() else {
         let empty = vec![0u8; (CHROME_BTN_SIZE * CHROME_BTN_SIZE * 4) as usize];
         return ChromeAssets {
-            accent_bgra,
+            handles,
             opacity_down: empty.clone(),
             opacity_up: empty.clone(),
             lock_unlocked: empty.clone(),
@@ -105,13 +91,13 @@ fn render_chrome_assets() -> ChromeAssets {
             close: empty,
         };
     };
-    apply_tokens(&component, &theme);
+    omniput_surface::push_tokens!(component.global::<Tokens>(), &theme);
     let _ = component.show();
 
     let Some(sw_win) = windows.borrow_mut().pop_front() else {
         let empty = vec![0u8; (CHROME_BTN_SIZE * CHROME_BTN_SIZE * 4) as usize];
         return ChromeAssets {
-            accent_bgra,
+            handles,
             opacity_down: empty.clone(),
             opacity_up: empty.clone(),
             lock_unlocked: empty.clone(),
@@ -121,7 +107,7 @@ fn render_chrome_assets() -> ChromeAssets {
     };
 
     ChromeAssets {
-        accent_bgra,
+        handles,
         opacity_down: render_variant(&component, &sw_win, 0, false, false),
         opacity_up: render_variant(&component, &sw_win, 1, false, false),
         lock_unlocked: render_variant(&component, &sw_win, 2, false, false),

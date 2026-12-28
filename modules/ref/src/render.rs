@@ -4,15 +4,19 @@
 //! Wayland `wl_shm::Format::Argb8888` (on little-endian) and Win32
 //! `UpdateLayeredWindow` (`AC_SRC_ALPHA`).
 
+use glam::Vec2;
 use image::RgbaImage;
 use image::imageops::FilterType;
+use origiri_handles::{Edge, edge_at};
+use origiri_theme::{HandleTokens, Rgba};
 
 use crate::chrome::{CHROME_BTN_SIZE, chrome_assets};
 
+/// How far into the image its border and its corners are taken.
 const RESIZE_EDGE_PX: i32 = 8;
-const CORNER_DOT_RADIUS: f32 = 5.0;
+const RESIZE_CORNER_PX: i32 = 12;
 /// Transparent outer padding around each rendered pin surface so the 4 corner
-/// resize dots can be centered exactly on the 4 image corners without clipping.
+/// handles can be centered exactly on the 4 image corners without clipping.
 pub const HANDLE_PAD: i32 = 6;
 const BTN_SIZE: i32 = CHROME_BTN_SIZE as i32;
 const BTN_GAP: i32 = 4;
@@ -27,21 +31,9 @@ pub enum ChromeButton {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ResizeEdge {
-    Top,
-    Bottom,
-    Left,
-    Right,
-    TopLeft,
-    TopRight,
-    BottomLeft,
-    BottomRight,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HitZone {
     Button(ChromeButton),
-    Resize(ResizeEdge),
+    Resize(Edge),
     Body,
 }
 
@@ -54,6 +46,16 @@ struct Rect {
 }
 
 impl Rect {
+    /// With `by` more on every side.
+    fn grown(self, by: i32) -> Self {
+        Self {
+            x: self.x - by,
+            y: self.y - by,
+            w: self.w + by * 2,
+            h: self.h + by * 2,
+        }
+    }
+
     fn contains(self, px: i32, py: i32) -> bool {
         px >= self.x && px < self.x + self.w && py >= self.y && py < self.y + self.h
     }
@@ -110,7 +112,7 @@ fn chrome_buttons(width: u32, height: u32, locked: bool) -> Vec<(ChromeButton, R
 /// Hit-tests image-relative coordinates `(lx, ly)` inside a pin of size `(width, height)`.
 ///
 /// Coordinates may extend into `[-HANDLE_PAD, width + HANDLE_PAD)` so clicking
-/// directly on the centered corner resize dots triggers diagonal resize.
+/// directly on the centered corner handles triggers diagonal resize.
 pub fn hit_test_pin(
     lx: i32,
     ly: i32,
@@ -130,23 +132,14 @@ pub fn hit_test_pin(
         return HitZone::Body;
     }
 
-    let w = width as i32;
-    let h = height as i32;
-    let left = lx < RESIZE_EDGE_PX;
-    let right = lx >= w - RESIZE_EDGE_PX;
-    let top = ly < RESIZE_EDGE_PX;
-    let bottom = ly >= h - RESIZE_EDGE_PX;
-
-    match (left, right, top, bottom) {
-        (true, _, true, _) => HitZone::Resize(ResizeEdge::TopLeft),
-        (_, true, true, _) => HitZone::Resize(ResizeEdge::TopRight),
-        (true, _, _, true) => HitZone::Resize(ResizeEdge::BottomLeft),
-        (_, true, _, true) => HitZone::Resize(ResizeEdge::BottomRight),
-        (true, _, _, _) => HitZone::Resize(ResizeEdge::Left),
-        (_, true, _, _) => HitZone::Resize(ResizeEdge::Right),
-        (_, _, true, _) => HitZone::Resize(ResizeEdge::Top),
-        (_, _, _, true) => HitZone::Resize(ResizeEdge::Bottom),
-        _ => HitZone::Body,
+    // The border reaches out to where the corner handles do.
+    let reach = |inside: i32| (HANDLE_PAD + inside) as f32;
+    let at = Vec2::new((lx + HANDLE_PAD) as f32, (ly + HANDLE_PAD) as f32);
+    let (surf_w, surf_h) = padded_surface_size(width, height);
+    let size = Vec2::new(surf_w as f32, surf_h as f32);
+    match edge_at(at, size, reach(RESIZE_EDGE_PX), reach(RESIZE_CORNER_PX)) {
+        Some(edge) => HitZone::Resize(edge),
+        None => HitZone::Body,
     }
 }
 
@@ -160,8 +153,8 @@ pub const fn padded_surface_size(pin_w: u32, pin_h: u32) -> (u32, u32) {
 /// Renders a pinned image into a sharp-cornered premultiplied BGRA8 buffer of
 /// size `(dst_w + HANDLE_PAD * 2) * (dst_h + HANDLE_PAD * 2) * 4`.
 ///
-/// The image sits at `(HANDLE_PAD, HANDLE_PAD)` and the 4 PureRef-style corner
-/// resize dots are centered directly on the 4 image corners.
+/// The image sits at `(HANDLE_PAD, HANDLE_PAD)` and the 4 corner handles
+/// are centered directly on the 4 image corners.
 pub fn render_pin_bgra(
     src: &RgbaImage,
     dst_w: u32,
@@ -210,29 +203,7 @@ pub fn render_pin_bgra(
     if hovered || interacting {
         let assets = chrome_assets();
         if !locked {
-            // Sharp rectangular frame along the image perimeter + 4 corner dots centered on the corners.
-            draw_sharp_border(
-                &mut buf,
-                surf_w,
-                surf_h,
-                HANDLE_PAD,
-                HANDLE_PAD,
-                w,
-                h,
-                2,
-                assets.accent_bgra,
-            );
-            draw_corner_dots(
-                &mut buf,
-                surf_w,
-                surf_h,
-                HANDLE_PAD as f32,
-                HANDLE_PAD as f32,
-                w as f32,
-                h as f32,
-                CORNER_DOT_RADIUS,
-                assets.accent_bgra,
-            );
+            draw_handles(&mut buf, surf_w, surf_h, w, h, &assets.handles);
         }
         for (btn, rect) in chrome_buttons(w, h, locked) {
             let sprite = assets.sprite(btn, locked);
@@ -307,74 +278,43 @@ fn blit_premultiplied_bgra(dst: &mut [u8], dst_w: u32, dst_h: u32, rect: Rect, s
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw_sharp_border(
-    buf: &mut [u8],
-    surf_w: u32,
-    surf_h: u32,
-    ox: i32,
-    oy: i32,
-    w: u32,
-    h: u32,
-    thickness: i32,
-    bgra: [u8; 4],
-) {
-    // Center the stroke on the image perimeter: half outside, half inside.
-    let outer = thickness / 2;
-    let inner = thickness - outer;
-    let left = ox - outer;
-    let right = ox + w as i32 + outer;
-    let top = oy - outer;
-    let bottom = oy + h as i32 + outer;
-
-    for y in top..bottom {
-        for x in left..right {
-            let on_edge = x < ox + inner
-                || x >= ox + w as i32 - inner
-                || y < oy + inner
-                || y >= oy + h as i32 - inner;
-            if on_edge {
-                blend_straight_pixel_bgra(buf, surf_w, surf_h, x, y, bgra);
-            }
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_corner_dots(
-    buf: &mut [u8],
-    surf_w: u32,
-    surf_h: u32,
-    ox: f32,
-    oy: f32,
-    w: f32,
-    h: f32,
-    radius: f32,
-    bgra: [u8; 4],
-) {
-    let r = radius.min(w * 0.25).min(h * 0.25);
-    // Centered directly on the 4 image corners.
-    let centers = [(ox, oy), (ox + w, oy), (ox, oy + h), (ox + w, oy + h)];
-    let span = r.ceil() as i32 + 1;
-
-    for (cx, cy) in centers {
-        let min_x = (cx.floor() as i32 - span).max(0);
-        let max_x = (cx.ceil() as i32 + span).min(surf_w as i32 - 1);
-        let min_y = (cy.floor() as i32 - span).max(0);
-        let max_y = (cy.ceil() as i32 + span).min(surf_h as i32 - 1);
-        for y in min_y..=max_y {
-            for x in min_x..=max_x {
-                let dx = (x as f32 + 0.5) - cx;
-                let dy = (y as f32 + 0.5) - cy;
-                let dist = (dx * dx + dy * dy).sqrt();
-                let cov = (r + 0.5 - dist).clamp(0.0, 1.0);
-                if cov > 0.0 {
-                    let mut c = bgra;
-                    c[3] = (c[3] as f32 * cov).round() as u8;
-                    blend_straight_pixel_bgra(buf, surf_w, surf_h, x, y, c);
+/// The theme's box around the image, and a handle on each of its corners.
+fn draw_handles(buf: &mut [u8], surf_w: u32, surf_h: u32, w: u32, h: u32, look: &HandleTokens) {
+    let bgra = |c: Rgba| [c.b, c.g, c.r, c.a];
+    let px = |width: f32| (width.round() as i32).max(1);
+    let mut fill = |rect: Rect, but: Option<Rect>, color: Rgba| {
+        for y in rect.y..rect.y + rect.h {
+            for x in rect.x..rect.x + rect.w {
+                if !but.is_some_and(|but| but.contains(x, y)) {
+                    blend_straight_pixel_bgra(buf, surf_w, surf_h, x, y, bgra(color));
                 }
             }
         }
+    };
+    let image = Rect {
+        x: HANDLE_PAD,
+        y: HANDLE_PAD,
+        w: w as i32,
+        h: h as i32,
+    };
+    let line = image.grown(px(look.line_width_px));
+    fill(line.grown(px(look.edge_width_px)), Some(line), look.edge);
+    fill(line, Some(image), look.line);
+
+    let size = px(look.size_px).min(image.w / 2).min(image.h / 2);
+    for (x, y) in [(0, 0), (image.w, 0), (0, image.h), (image.w, image.h)] {
+        let handle = Rect {
+            x: image.x + x - size / 2,
+            y: image.y + y - size / 2,
+            w: size,
+            h: size,
+        };
+        fill(handle, None, look.line);
+        fill(
+            handle.grown(-px(look.handle_line_width_px)),
+            None,
+            look.fill,
+        );
     }
 }
 
@@ -392,7 +332,7 @@ mod tests {
         // Unlocked hovered: centered bottom-right dot (even slightly outside image) hits resize.
         assert_eq!(
             hit_test_pin(302, 202, 300, 200, true, false),
-            HitZone::Resize(ResizeEdge::BottomRight)
+            HitZone::Resize(Edge::BottomRight)
         );
         // Locked hovered: top-right button zone hits Lock button; edges do NOT resize.
         assert_eq!(
@@ -400,6 +340,41 @@ mod tests {
             HitZone::Button(ChromeButton::Lock)
         );
         assert_eq!(hit_test_pin(296, 196, 300, 200, true, true), HitZone::Body);
+    }
+
+    #[test]
+    fn the_handles_lie_on_the_corners_within_the_padding() {
+        let (w, h) = (100u32, 80u32);
+        let (sw, sh) = padded_surface_size(w, h);
+        let rgba = |r, g, b, a| Rgba { r, g, b, a };
+        let look = HandleTokens {
+            fill: rgba(255, 255, 255, 255),
+            line: rgba(200, 0, 0, 255),
+            edge: rgba(0, 0, 255, 255),
+            ..omniput_surface::theme::resolve(&Default::default(), false).handles()
+        };
+        // They are not cut off.
+        assert!(look.size_px / 2.0 <= HANDLE_PAD as f32);
+        let mut buf = vec![0u8; (sw * sh * 4) as usize];
+        draw_handles(&mut buf, sw, sh, w, h, &look);
+        let at = |x: i32, y: i32| {
+            let i = ((y + HANDLE_PAD) * sw as i32 + x + HANDLE_PAD) as usize * 4;
+            [buf[i + 2], buf[i + 1], buf[i], buf[i + 3]]
+        };
+        for (x, y) in [(0, 0), (99, 0), (0, 79), (99, 79)] {
+            assert_eq!(at(x, y), [255, 255, 255, 255], "{x} {y}");
+        }
+        // Halfway along the sides: the line, the edge, and the image as it is.
+        for (line, edge, image) in [
+            ((50, -1), (50, -2), (50, 0)),
+            ((50, 80), (50, 81), (50, 79)),
+            ((-1, 40), (-2, 40), (0, 40)),
+            ((100, 40), (101, 40), (99, 40)),
+        ] {
+            assert_eq!(at(line.0, line.1), [200, 0, 0, 255]);
+            assert_eq!(at(edge.0, edge.1), [0, 0, 255, 255]);
+            assert_eq!(at(image.0, image.1), [0; 4]);
+        }
     }
 
     #[test]

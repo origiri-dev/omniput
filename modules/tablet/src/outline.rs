@@ -89,7 +89,7 @@ fn show(names: &[String]) -> Result<Connection, OutlineError> {
     }
     queue.roundtrip(&mut state)?;
 
-    let accent = origiri_theme::os::detect()
+    let accent = origiri_theme::system::detect()
         .accent
         .unwrap_or(FALLBACK_ACCENT);
     let channel = |c: u8| u32::from(c) * (u32::MAX / 255);

@@ -28,6 +28,7 @@ use memfd::{Memfd, MemfdOptions};
 use omniput_ipc::IpcEndpoint;
 use omniput_module_sdk::control::{UnixControlServer, runtime_socket_path, send_unix_command};
 use omniput_surface::slint_sw::{PreseededWindowPlatform, premultiplied_rgba_to_bgra};
+use origiri_handles::{Cursor, Edge};
 use rustix::event::{PollFd, PollFlags, Timespec};
 use serde::Deserialize;
 use slint::platform::software_renderer::{
@@ -56,7 +57,7 @@ use crate::config::{
 };
 use crate::grid::{
     GridLayout, GridLayoutRequest, OUTER_PADDING, OverlaySection, PINNED_BAR_GAP,
-    PINNED_BAR_HEIGHT, ResizeEdge, anchor_resized_origin, clamp_rect_origin, clamp_top_left_origin,
+    PINNED_BAR_HEIGHT, anchor_resized_origin, clamp_rect_origin, clamp_top_left_origin,
     compute_grid_layout_for_request, compute_pinned_origin, compute_resized_rect,
     hit_test_pinned_resize_edge, is_point_on_pinned_chrome_buttons,
 };
@@ -672,7 +673,7 @@ impl PinnedDragSession {
 #[derive(Debug, Clone, PartialEq)]
 struct PinnedResizeSession {
     overlay_id: String,
-    edge: ResizeEdge,
+    edge: Edge,
     start_rect: (i32, i32, i32, i32),
     current_rect: (i32, i32, i32, i32),
     start_parent_cursor: (f32, f32),
@@ -686,7 +687,7 @@ impl PinnedResizeSession {
     #[allow(clippy::too_many_arguments)]
     fn new(
         overlay_id: String,
-        edge: ResizeEdge,
+        edge: Edge,
         start_parent_cursor: (f32, f32),
         start_rect: (i32, i32, i32, i32),
         min_size: (i32, i32),
@@ -744,13 +745,14 @@ impl PinnedInteraction {
     }
 }
 
-/// Maps a [`ResizeEdge`] to its corresponding Wayland `wp_cursor_shape_device_v1::Shape`.
-pub(crate) fn cursor_shape_for_resize_edge(edge: ResizeEdge) -> CursorShape {
-    match edge {
-        ResizeEdge::N | ResizeEdge::S => CursorShape::NsResize,
-        ResizeEdge::E | ResizeEdge::W => CursorShape::EwResize,
-        ResizeEdge::NW | ResizeEdge::SE => CursorShape::NwseResize,
-        ResizeEdge::NE | ResizeEdge::SW => CursorShape::NeswResize,
+/// Maps a [`Edge`] to its corresponding Wayland `wp_cursor_shape_device_v1::Shape`.
+pub(crate) fn cursor_shape_for_resize_edge(edge: Edge) -> CursorShape {
+    match edge.cursor() {
+        Cursor::Vertical => CursorShape::NsResize,
+        Cursor::Horizontal => CursorShape::EwResize,
+        Cursor::Falling => CursorShape::NwseResize,
+        Cursor::Rising => CursorShape::NeswResize,
+        Cursor::Move | Cursor::Turn => CursorShape::Default,
     }
 }
 
@@ -2032,7 +2034,7 @@ pub fn run(ipc_override: Option<IpcEndpoint>, open_now: bool, pin_now: bool) {
     slint::platform::set_platform(Box::new(PreseededWindowPlatform::new(Rc::clone(
         &platform_queue,
     ))))
-        .expect("failed to install Slint Wayland software platform");
+    .expect("failed to install Slint Wayland software platform");
 
     let popup_radial_ui = RadialOverlay::new().expect("failed to create RadialOverlay");
     let popup_pie_ui = PieOverlay::new().expect("failed to create PieOverlay");
@@ -3918,35 +3920,35 @@ mod tests {
     #[test]
     fn cursor_shape_mapping_and_pinned_cursor_rules() {
         assert_eq!(
-            cursor_shape_for_resize_edge(ResizeEdge::N),
+            cursor_shape_for_resize_edge(Edge::Top),
             CursorShape::NsResize
         );
         assert_eq!(
-            cursor_shape_for_resize_edge(ResizeEdge::S),
+            cursor_shape_for_resize_edge(Edge::Bottom),
             CursorShape::NsResize
         );
         assert_eq!(
-            cursor_shape_for_resize_edge(ResizeEdge::E),
+            cursor_shape_for_resize_edge(Edge::Right),
             CursorShape::EwResize
         );
         assert_eq!(
-            cursor_shape_for_resize_edge(ResizeEdge::W),
+            cursor_shape_for_resize_edge(Edge::Left),
             CursorShape::EwResize
         );
         assert_eq!(
-            cursor_shape_for_resize_edge(ResizeEdge::NW),
+            cursor_shape_for_resize_edge(Edge::TopLeft),
             CursorShape::NwseResize
         );
         assert_eq!(
-            cursor_shape_for_resize_edge(ResizeEdge::SE),
+            cursor_shape_for_resize_edge(Edge::BottomRight),
             CursorShape::NwseResize
         );
         assert_eq!(
-            cursor_shape_for_resize_edge(ResizeEdge::NE),
+            cursor_shape_for_resize_edge(Edge::TopRight),
             CursorShape::NeswResize
         );
         assert_eq!(
-            cursor_shape_for_resize_edge(ResizeEdge::SW),
+            cursor_shape_for_resize_edge(Edge::BottomLeft),
             CursorShape::NeswResize
         );
 
