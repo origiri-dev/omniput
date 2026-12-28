@@ -316,8 +316,8 @@ fn query_hyprland_scale_factor() -> f32 {
     let Some(monitors) = parse_hyprland_monitors(&monitors_raw) else {
         return 1.0;
     };
-    let cursor = hyprland_request(&socket, "j/cursorpos")
-        .and_then(|raw| parse_hyprland_cursorpos(&raw));
+    let cursor =
+        hyprland_request(&socket, "j/cursorpos").and_then(|raw| parse_hyprland_cursorpos(&raw));
     active_monitor_scale(&monitors, cursor)
 }
 
@@ -855,9 +855,13 @@ impl PinnedSubsurfaceHost {
             self.pixel_buf
                 .resize(expected_len, PremultipliedRgbaColor::default());
             self.argb_bytes.resize(expected_len * 4, 0);
-            if let Ok(new_ring) =
-                ShmRing::new(shm, qh, SurfaceKind::Pinned(self.instance_id), phys_w, phys_h)
-            {
+            if let Ok(new_ring) = ShmRing::new(
+                shm,
+                qh,
+                SurfaceKind::Pinned(self.instance_id),
+                phys_w,
+                phys_h,
+            ) {
                 let old_ring = std::mem::replace(&mut self.shm, new_ring);
                 old_ring.destroy();
             }
@@ -1519,9 +1523,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandState {
                     .find(|p| p.parent_surface == surface)
                 {
                     pinned.pointer_inside = false;
-                    state.pending.push(PendingEvent::PointerExited(
-                        SurfaceKind::Pinned(pinned.instance_id),
-                    ));
+                    state
+                        .pending
+                        .push(PendingEvent::PointerExited(SurfaceKind::Pinned(
+                            pinned.instance_id,
+                        )));
                 }
             }
             wl_pointer::Event::Button {
@@ -2016,13 +2022,12 @@ pub fn run(ipc_override: Option<IpcEndpoint>, open_now: bool, pin_now: bool) {
     let popup_grid_sw = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
     popup_grid_sw.set_size(PhysicalSize::new(240, 160));
 
-    let platform_queue: Rc<RefCell<VecDeque<Rc<MinimalSoftwareWindow>>>> = Rc::new(RefCell::new(
-        VecDeque::from(vec![
+    let platform_queue: Rc<RefCell<VecDeque<Rc<MinimalSoftwareWindow>>>> =
+        Rc::new(RefCell::new(VecDeque::from(vec![
             Rc::clone(&popup_radial_sw),
             Rc::clone(&popup_pie_sw),
             Rc::clone(&popup_grid_sw),
-        ]),
-    ));
+        ])));
 
     slint::platform::set_platform(Box::new(PreseededWindowPlatform::new(Rc::clone(
         &platform_queue,
@@ -2393,8 +2398,8 @@ pub fn run(ipc_override: Option<IpcEndpoint>, open_now: bool, pin_now: bool) {
                     }
                 }
                 ToggleCommand::Release(req_id) => {
-                    let matches_active = req_id.is_none()
-                        || active_popup_id.as_deref() == req_id.as_deref();
+                    let matches_active =
+                        req_id.is_none() || active_popup_id.as_deref() == req_id.as_deref();
                     if matches_active
                         && matches!(
                             popup_active_style,
@@ -3544,10 +3549,7 @@ fn sync_pinned_overlays(
                 pui.spec = None;
                 continue;
             }
-            let scale = state
-                .pinned
-                .get(&entry.id)
-                .map_or(1.0, |p| p.scale_factor);
+            let scale = state.pinned.get(&entry.id).map_or(1.0, |p| p.scale_factor);
             pui.spec = Some(desired_spec);
             configure_sw_window_size(&pui.sw_window, w, h, scale);
             let _ = pui.ui.show();
@@ -4011,7 +4013,10 @@ mod tests {
         assert_eq!(logical_to_physical_size(200, 100, 0.5), (200, 100));
         assert_eq!(logical_to_physical_size(200, 100, 6.0), (800, 400));
         assert_eq!(logical_to_physical_size(200, 100, f32::NAN), (200, 100));
-        assert_eq!(logical_to_physical_size(200, 100, f32::INFINITY), (200, 100));
+        assert_eq!(
+            logical_to_physical_size(200, 100, f32::INFINITY),
+            (200, 100)
+        );
         // Minimum 1x1 dimensions.
         assert_eq!(logical_to_physical_size(0, 0, 2.0), (2, 2));
     }

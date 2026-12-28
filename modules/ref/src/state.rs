@@ -147,9 +147,7 @@ impl PinnedImageEntry {
         let max_scale = (max_wf / sw).min(max_hf / sh).max(min_scale);
         let s = raw_scale.clamp(min_scale, max_scale);
 
-        let new_w = (sw * s)
-            .round()
-            .clamp(MIN_PIN_SIZE as f64, max_wf) as u32;
+        let new_w = (sw * s).round().clamp(MIN_PIN_SIZE as f64, max_wf) as u32;
         let new_h = ((new_w as f64) / aspect)
             .round()
             .clamp(MIN_PIN_SIZE as f64, max_hf) as u32;
@@ -287,7 +285,10 @@ pub fn load_state(path: &Path) -> RefState {
         Ok(s) => s,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return RefState::default(),
         Err(err) => {
-            eprintln!("omniput-ref: failed to read state {}: {err}", path.display());
+            eprintln!(
+                "omniput-ref: failed to read state {}: {err}",
+                path.display()
+            );
             return RefState::default();
         }
     };
@@ -366,7 +367,10 @@ pub fn save_ref_state(state: &RefState) {
         return;
     };
     if let Err(err) = save_state(&path, state) {
-        eprintln!("omniput-ref: failed to save state {}: {err}", path.display());
+        eprintln!(
+            "omniput-ref: failed to save state {}: {err}",
+            path.display()
+        );
     }
 }
 
@@ -387,7 +391,10 @@ mod tests {
             .unwrap()
             .as_nanos();
         std::env::temp_dir()
-            .join(format!("omniput-ref-state-{tag}-{}-{stamp}", std::process::id()))
+            .join(format!(
+                "omniput-ref-state-{tag}-{}-{stamp}",
+                std::process::id()
+            ))
             .join(STATE_FILE_NAME)
     }
 
@@ -445,8 +452,14 @@ mod tests {
             flip_h: false,
             grayscale: false,
         };
-        assert_eq!(entry.aspect_fit_size(300, 999, true, 1920, 1080), (300, 150));
-        assert_eq!(entry.aspect_fit_size(999, 250, false, 1920, 1080), (500, 250));
+        assert_eq!(
+            entry.aspect_fit_size(300, 999, true, 1920, 1080),
+            (300, 150)
+        );
+        assert_eq!(
+            entry.aspect_fit_size(999, 250, false, 1920, 1080),
+            (500, 250)
+        );
 
         // Diagonal resize projects smoothly onto the diagonal without axis-switching jumps.
         let (x1, y1, w1, h1) = PinnedImageEntry::compute_aspect_resize(

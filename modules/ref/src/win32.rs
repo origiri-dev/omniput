@@ -204,7 +204,8 @@ mod platform {
         }
 
         fn sync_windows(&mut self) {
-            let active_ids: Vec<String> = self.ref_state.pins.iter().map(|p| p.id.clone()).collect();
+            let active_ids: Vec<String> =
+                self.ref_state.pins.iter().map(|p| p.id.clone()).collect();
             let stale: Vec<String> = self
                 .hwnds
                 .keys()
@@ -288,8 +289,7 @@ mod platform {
                     continue;
                 };
                 let (nat_w, nat_h) = (img.width(), img.height());
-                let (w, h) =
-                    PinnedImageEntry::initial_size(nat_w, nat_h, DEFAULT_INITIAL_MAX_SIDE);
+                let (w, h) = PinnedImageEntry::initial_size(nat_w, nat_h, DEFAULT_INITIAL_MAX_SIDE);
                 let (x, y) = self.ref_state.next_cascade_position(w, h, work);
                 let id = generate_pin_id();
                 self.images.insert(id.clone(), img);
@@ -324,7 +324,9 @@ mod platform {
             };
             let (nat_w, nat_h) = (img.width(), img.height());
             let (w, h) = PinnedImageEntry::initial_size(nat_w, nat_h, DEFAULT_INITIAL_MAX_SIDE);
-            let (x, y) = self.ref_state.next_cascade_position(w, h, Self::work_area());
+            let (x, y) = self
+                .ref_state
+                .next_cascade_position(w, h, Self::work_area());
             self.images.insert(id.clone(), img);
             self.ref_state.pins.push(PinnedImageEntry {
                 id,
@@ -463,7 +465,14 @@ mod platform {
                 ..std::mem::zeroed()
             };
             let mut bits: *mut c_void = null_mut();
-            let dib = CreateDIBSection(mem_dc, &raw const bmi, DIB_RGB_COLORS, &raw mut bits, null_mut(), 0);
+            let dib = CreateDIBSection(
+                mem_dc,
+                &raw const bmi,
+                DIB_RGB_COLORS,
+                &raw mut bits,
+                null_mut(),
+                0,
+            );
             if !dib.is_null() && !bits.is_null() {
                 let dst = std::slice::from_raw_parts_mut(bits as *mut u8, bgra.len());
                 dst.copy_from_slice(bgra);

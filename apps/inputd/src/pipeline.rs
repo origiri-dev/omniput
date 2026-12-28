@@ -780,10 +780,7 @@ mod tests {
             t0 + Duration::from_millis(120),
             |e| out.push(e),
         );
-        assert_eq!(
-            o_paused.overlay_event,
-            Some((0, OverlayHotkeyEvent::Press))
-        );
+        assert_eq!(o_paused.overlay_event, Some((0, OverlayHotkeyEvent::Press)));
         assert!(!out.contains(&key_ev(KeyCode::SPACE, KeyState::Press)));
         let o_paused_rel = engine.on_raw_key(
             KeyCode::SPACE,

@@ -224,9 +224,8 @@ fn vertical_metrics(
         OverlayStyle::Grid => {
             let total_items: usize = non_empty.iter().map(|s| s.items.len()).sum();
             let total_rows = total_items.div_ceil(effective_cols).max(1);
-            let fixed_h = top_padding
-                + OUTER_PADDING
-                + ((total_rows.saturating_sub(1)) as f32) * TILE_GAP_Y;
+            let fixed_h =
+                top_padding + OUTER_PADDING + ((total_rows.saturating_sub(1)) as f32) * TILE_GAP_Y;
             (fixed_h, total_rows)
         }
         OverlayStyle::SectionedGrid | OverlayStyle::Radial | OverlayStyle::Pie => {
@@ -331,7 +330,8 @@ pub fn compute_grid_layout_for_request(
         }
     };
 
-    let (fixed_h, total_rows) = vertical_metrics(&non_empty, req.style, effective_cols, top_padding);
+    let (fixed_h, total_rows) =
+        vertical_metrics(&non_empty, req.style, effective_cols, top_padding);
     let min_height = fixed_h + (total_rows as f32) * MIN_TILE_H;
 
     let tile_h = match req.target_size {
@@ -376,8 +376,7 @@ pub fn compute_grid_layout_for_request(
                 }
             }
             let rows = tile_index.div_ceil(effective_cols);
-            cursor_y +=
-                (rows as f32) * tile_h + ((rows.saturating_sub(1)) as f32) * TILE_GAP_Y;
+            cursor_y += (rows as f32) * tile_h + ((rows.saturating_sub(1)) as f32) * TILE_GAP_Y;
         }
         OverlayStyle::SectionedGrid | OverlayStyle::Radial | OverlayStyle::Pie => {
             let mut tile_index = 0usize;
@@ -428,8 +427,7 @@ pub fn compute_grid_layout_for_request(
                 }
 
                 let rows = sec.items.len().div_ceil(effective_cols);
-                cursor_y +=
-                    (rows as f32) * tile_h + ((rows.saturating_sub(1)) as f32) * TILE_GAP_Y;
+                cursor_y += (rows as f32) * tile_h + ((rows.saturating_sub(1)) as f32) * TILE_GAP_Y;
             }
         }
     }
@@ -517,8 +515,7 @@ pub fn is_point_on_pinned_chrome_buttons(x: f32, y: f32, width: f32, locked: boo
     if width <= 0.0 || y < 0.0 || y >= PINNED_BAR_HEIGHT || x < 0.0 || x > width {
         return false;
     }
-    x <= PINNED_LEFT_CHROME_WIDTH
-        || (!locked && x >= (width - PINNED_RIGHT_CHROME_WIDTH).max(0.0))
+    x <= PINNED_LEFT_CHROME_WIDTH || (!locked && x >= (width - PINNED_RIGHT_CHROME_WIDTH).max(0.0))
 }
 
 /// Hit-tests a pinned HUD's 8 resize edges/corners while respecting lock state
@@ -921,15 +918,39 @@ mod tests {
         let (w, h) = (300.0, 200.0);
         let (b, c) = (RESIZE_BORDER_THICKNESS, RESIZE_CORNER_SIZE);
 
-        assert_eq!(hit_test_resize_edge(2.0, 2.0, w, h, b, c), Some(ResizeEdge::NW));
-        assert_eq!(hit_test_resize_edge(298.0, 2.0, w, h, b, c), Some(ResizeEdge::NE));
-        assert_eq!(hit_test_resize_edge(2.0, 198.0, w, h, b, c), Some(ResizeEdge::SW));
-        assert_eq!(hit_test_resize_edge(298.0, 198.0, w, h, b, c), Some(ResizeEdge::SE));
+        assert_eq!(
+            hit_test_resize_edge(2.0, 2.0, w, h, b, c),
+            Some(ResizeEdge::NW)
+        );
+        assert_eq!(
+            hit_test_resize_edge(298.0, 2.0, w, h, b, c),
+            Some(ResizeEdge::NE)
+        );
+        assert_eq!(
+            hit_test_resize_edge(2.0, 198.0, w, h, b, c),
+            Some(ResizeEdge::SW)
+        );
+        assert_eq!(
+            hit_test_resize_edge(298.0, 198.0, w, h, b, c),
+            Some(ResizeEdge::SE)
+        );
 
-        assert_eq!(hit_test_resize_edge(150.0, 2.0, w, h, b, c), Some(ResizeEdge::N));
-        assert_eq!(hit_test_resize_edge(150.0, 198.0, w, h, b, c), Some(ResizeEdge::S));
-        assert_eq!(hit_test_resize_edge(2.0, 100.0, w, h, b, c), Some(ResizeEdge::W));
-        assert_eq!(hit_test_resize_edge(298.0, 100.0, w, h, b, c), Some(ResizeEdge::E));
+        assert_eq!(
+            hit_test_resize_edge(150.0, 2.0, w, h, b, c),
+            Some(ResizeEdge::N)
+        );
+        assert_eq!(
+            hit_test_resize_edge(150.0, 198.0, w, h, b, c),
+            Some(ResizeEdge::S)
+        );
+        assert_eq!(
+            hit_test_resize_edge(2.0, 100.0, w, h, b, c),
+            Some(ResizeEdge::W)
+        );
+        assert_eq!(
+            hit_test_resize_edge(298.0, 100.0, w, h, b, c),
+            Some(ResizeEdge::E)
+        );
 
         assert_eq!(hit_test_resize_edge(150.0, 100.0, w, h, b, c), None);
         assert_eq!(hit_test_resize_edge(-1.0, 10.0, w, h, b, c), None);
@@ -963,7 +984,15 @@ mod tests {
 
         // Dragging W past max_size clamps width to 800, preserving right = 700.
         assert_eq!(
-            compute_resized_rect((600, 200, 300, 200), ResizeEdge::W, -700, 0, min_s, max_s, work),
+            compute_resized_rect(
+                (600, 200, 300, 200),
+                ResizeEdge::W,
+                -700,
+                0,
+                min_s,
+                max_s,
+                work
+            ),
             (100, 200, 800, 200)
         );
     }

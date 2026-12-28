@@ -51,10 +51,7 @@ pub struct PinnedWindowState {
 impl PinnedWindowState {
     /// Returns `true` when all fields are at their default/empty values.
     pub fn is_empty(&self) -> bool {
-        self.position.is_none()
-            && self.size.is_none()
-            && self.locked.is_none()
-            && !self.hidden
+        self.position.is_none() && self.size.is_none() && self.locked.is_none() && !self.hidden
     }
 }
 

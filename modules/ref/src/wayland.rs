@@ -511,8 +511,7 @@ impl WaylandApp {
         // Remove surfaces for deleted pins.
         let active_ids: Vec<String> = self.ref_state.pins.iter().map(|p| p.id.clone()).collect();
         self.pin_surfaces.retain(|id, _| active_ids.contains(id));
-        self.surface_to_pin
-            .retain(|_, id| active_ids.contains(id));
+        self.surface_to_pin.retain(|_, id| active_ids.contains(id));
 
         // Create missing pin surfaces.
         for pin in &self.ref_state.pins {
@@ -546,7 +545,8 @@ impl WaylandApp {
         let mut prev_surface: Option<WlSurface> = None;
         for pin in &self.ref_state.pins {
             if let Some(ps) = self.pin_surfaces.get(&pin.id) {
-                ps.subsurface.set_position(pin.x - HANDLE_PAD, pin.y - HANDLE_PAD);
+                ps.subsurface
+                    .set_position(pin.x - HANDLE_PAD, pin.y - HANDLE_PAD);
                 if let Some(prev) = &prev_surface {
                     ps.subsurface.place_above(prev);
                 } else {
@@ -647,8 +647,7 @@ impl WaylandApp {
             ps.subsurface
                 .set_position(pin.x - HANDLE_PAD, pin.y - HANDLE_PAD);
             ps.surface.attach(Some(buf.wl_buffer()), 0, 0);
-            ps.surface
-                .damage_buffer(0, 0, surf_w as i32, surf_h as i32);
+            ps.surface.damage_buffer(0, 0, surf_w as i32, surf_h as i32);
             ps.surface.commit();
             ps.buffer = Some(buf);
         }
@@ -916,12 +915,8 @@ impl Dispatch<WlRegistry, ()> for WaylandApp {
                     state.shm = Some(registry.bind::<WlShm, _, _>(name, version.min(1), qh, ()));
                 }
                 "zwlr_layer_shell_v1" => {
-                    state.layer_shell = Some(registry.bind::<ZwlrLayerShellV1, _, _>(
-                        name,
-                        version.min(4),
-                        qh,
-                        (),
-                    ));
+                    state.layer_shell =
+                        Some(registry.bind::<ZwlrLayerShellV1, _, _>(name, version.min(4), qh, ()));
                 }
                 "wp_viewporter" => {
                     state.viewporter =
@@ -944,8 +939,7 @@ impl Dispatch<WlRegistry, ()> for WaylandApp {
                     ));
                 }
                 "wl_seat" => {
-                    state.seat =
-                        Some(registry.bind::<WlSeat, _, _>(name, version.min(7), qh, ()));
+                    state.seat = Some(registry.bind::<WlSeat, _, _>(name, version.min(7), qh, ()));
                 }
                 "wl_output" => {
                     let _ = registry.bind::<WlOutput, _, _>(name, version.min(4), qh, ());

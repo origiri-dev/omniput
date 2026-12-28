@@ -16,8 +16,8 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
-    DispatchMessageW, GetCursorPos, GetMessageW, IDI_APPLICATION, LoadIconW, MF_CHECKED,
-    MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, PostMessageW, PostQuitMessage,
+    DispatchMessageW, GetCursorPos, GetMessageW, IDI_APPLICATION, LoadIconW, MF_CHECKED, MF_GRAYED,
+    MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, PostMessageW, PostQuitMessage,
     RegisterClassW, RegisterWindowMessageW, SetForegroundWindow, TPM_BOTTOMALIGN, TPM_NONOTIFY,
     TPM_RETURNCMD, TPM_RIGHTALIGN, TrackPopupMenu, TranslateMessage, WM_APP, WM_DESTROY,
     WM_LBUTTONUP, WM_RBUTTONUP, WNDCLASSW,
@@ -388,7 +388,12 @@ unsafe fn show_context_menu(hwnd: HWND) {
         if snapshot.pinned_huds.len() == 1 {
             let hud = &snapshot.pinned_huds[0];
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
-            let mut flags = MF_STRING | if hud.visible { MF_CHECKED } else { MF_UNCHECKED };
+            let mut flags = MF_STRING
+                | if hud.visible {
+                    MF_CHECKED
+                } else {
+                    MF_UNCHECKED
+                };
             if !hud_controls_enabled {
                 flags |= MF_GRAYED;
             }
@@ -398,8 +403,12 @@ unsafe fn show_context_menu(hwnd: HWND) {
             let hud_menu = CreatePopupMenu();
             if !hud_menu.is_null() {
                 for (idx, hud) in snapshot.pinned_huds.iter().enumerate() {
-                    let mut flags =
-                        MF_STRING | if hud.visible { MF_CHECKED } else { MF_UNCHECKED };
+                    let mut flags = MF_STRING
+                        | if hud.visible {
+                            MF_CHECKED
+                        } else {
+                            MF_UNCHECKED
+                        };
                     if !hud_controls_enabled {
                         flags |= MF_GRAYED;
                     }
@@ -536,7 +545,12 @@ unsafe fn show_context_menu(hwnd: HWND) {
                 } else {
                     MF_POPUP | MF_GRAYED
                 };
-                let _ = AppendMenuW(menu, drop_top_flags, drop_menu as usize, drop_top_w.as_ptr());
+                let _ = AppendMenuW(
+                    menu,
+                    drop_top_flags,
+                    drop_menu as usize,
+                    drop_top_w.as_ptr(),
+                );
             }
         }
 

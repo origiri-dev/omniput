@@ -1,7 +1,9 @@
 import { Tokens, Ground } from "@origiri/tokens.slint";
 import { Icon, TablerIcons } from "@origiri-icons/icons.slint";
 
-export { Tokens }
+export {
+    Tokens,
+}
 
 // Offscreen-rendered origiri icon button for pinned reference image hover chrome.
 export component RefChromeButton inherits Window {
@@ -28,10 +30,10 @@ export component RefChromeButton inherits Window {
             width: 15px;
             height: 15px;
             source: root.kind == 0 ? TablerIcons.minus
-                  : root.kind == 1 ? TablerIcons.plus
-                  : root.kind == 2 ? TablerIcons.lock-open
-                  : root.kind == 3 ? TablerIcons.lock
-                  : TablerIcons.x;
+                : root.kind == 1 ? TablerIcons.plus
+                : root.kind == 2 ? TablerIcons.lock-open
+                : root.kind == 3 ? TablerIcons.lock
+                : TablerIcons.x;
             colorize: root.active-accent
                 ? Tokens.accent
                 : (root.destructive ? Tokens.destructive : Tokens.text-primary);

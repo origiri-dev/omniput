@@ -295,6 +295,7 @@ export component GridOverlay inherits Window {
                             font-size: Tokens.font-size-small;
                             overflow: elide;
                         }
+
                         if tile.subtitle != "": Text {
                             text: tile.subtitle;
                             color: Tokens.on(Ground.surface).text-secondary;
@@ -322,6 +323,7 @@ export component GridOverlay inherits Window {
                     border-radius: 1px;
                     background: root.interacting ? Tokens.accent : Tokens.on(Ground.background).text-secondary;
                 }
+
                 Rectangle {
                     x: 1px;
                     y: 5px;
@@ -330,6 +332,7 @@ export component GridOverlay inherits Window {
                     border-radius: 1px;
                     background: root.interacting ? Tokens.accent : Tokens.on(Ground.background).text-secondary;
                 }
+
                 Rectangle {
                     x: 5px;
                     y: 5px;

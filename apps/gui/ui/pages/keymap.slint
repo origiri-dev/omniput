@@ -226,18 +226,18 @@ export component KeymapPage inherits ScrollView {
             title: root.active-preset-name + "  —  " + root.active-scope-label + "  [" + root.active-layer-label + "]";
             badges: root.total-rules-count > root.remapped-count
                 ? [
-                    {
-                        text: root.remapped-count + " active on layer",
-                        variant: root.remapped-count > 0 ? "accent" : "neutral",
-                    },
-                    { text: root.total-rules-count + " total rules", variant: "neutral" },
-                ]
+                {
+                    text: root.remapped-count + " active on layer",
+                    variant: root.remapped-count > 0 ? "accent" : "neutral",
+                },
+                { text: root.total-rules-count + " total rules", variant: "neutral" },
+            ]
                 : [
-                    {
-                        text: root.remapped-count + " active on layer",
-                        variant: root.remapped-count > 0 ? "accent" : "neutral",
-                    },
-                ];
+                {
+                    text: root.remapped-count + " active on layer",
+                    variant: root.remapped-count > 0 ? "accent" : "neutral",
+                },
+            ];
 
             // VIA-style Layer Bar
             HorizontalLayout {

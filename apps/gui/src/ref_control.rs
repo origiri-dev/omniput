@@ -106,7 +106,10 @@ mod tests {
             std::process::id()
         ));
         let path = dir.join(STATE_FILE_NAME);
-        assert_eq!(load_ref_board_summary_from(&path), RefBoardSummary::default());
+        assert_eq!(
+            load_ref_board_summary_from(&path),
+            RefBoardSummary::default()
+        );
 
         fs::create_dir_all(&dir).unwrap();
         fs::write(

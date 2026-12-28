@@ -103,8 +103,9 @@ impl Tray for OmniputTray {
             "Accept Pairing (2m)".to_string()
         };
 
-        let hud_controls_enabled =
-            snapshot.connected && snapshot.overlay_config.registered && snapshot.overlay_config.enabled;
+        let hud_controls_enabled = snapshot.connected
+            && snapshot.overlay_config.registered
+            && snapshot.overlay_config.enabled;
 
         let mut items = vec![MenuItem::Standard(StandardItem {
             label: status_label,

@@ -211,7 +211,17 @@ pub fn render_pin_bgra(
         let assets = chrome_assets();
         if !locked {
             // Sharp rectangular frame along the image perimeter + 4 corner dots centered on the corners.
-            draw_sharp_border(&mut buf, surf_w, surf_h, HANDLE_PAD, HANDLE_PAD, w, h, 2, assets.accent_bgra);
+            draw_sharp_border(
+                &mut buf,
+                surf_w,
+                surf_h,
+                HANDLE_PAD,
+                HANDLE_PAD,
+                w,
+                h,
+                2,
+                assets.accent_bgra,
+            );
             draw_corner_dots(
                 &mut buf,
                 surf_w,
@@ -344,12 +354,7 @@ fn draw_corner_dots(
 ) {
     let r = radius.min(w * 0.25).min(h * 0.25);
     // Centered directly on the 4 image corners.
-    let centers = [
-        (ox, oy),
-        (ox + w, oy),
-        (ox, oy + h),
-        (ox + w, oy + h),
-    ];
+    let centers = [(ox, oy), (ox + w, oy), (ox, oy + h), (ox + w, oy + h)];
     let span = r.ceil() as i32 + 1;
 
     for (cx, cy) in centers {
@@ -394,10 +399,7 @@ mod tests {
             hit_test_pin(278, 18, 300, 200, true, true),
             HitZone::Button(ChromeButton::Lock)
         );
-        assert_eq!(
-            hit_test_pin(296, 196, 300, 200, true, true),
-            HitZone::Body
-        );
+        assert_eq!(hit_test_pin(296, 196, 300, 200, true, true), HitZone::Body);
     }
 
     #[test]
