@@ -9,7 +9,7 @@
 //!   (`BTN_STYLUS*`) and rewriting the position to cover the chosen displays
 //!   ([`crate::mapping`]).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::os::fd::OwnedFd;
@@ -20,8 +20,9 @@ use std::sync::mpsc::{Receiver, Sender};
 use evdev::uinput::VirtualDevice;
 use evdev::{
     AbsInfo, AbsoluteAxisCode, AttributeSet, Device, EventType, InputEvent, KeyCode as EvKey,
-    UinputAbsSetup,
+    MiscCode, UinputAbsSetup,
 };
+use omniput_app::Control;
 use omniput_ipc::IpcEndpoint;
 use omniput_proto::KeyCode;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -29,6 +30,7 @@ use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
 use rustix::io::{Errno, read, write};
 use rustix::pipe::{PipeFlags, pipe_with};
 
+use crate::apps::Apps;
 use crate::config::PointerMode;
 use crate::engine::{Route, TabletEngine, TabletOutputEvent};
 use crate::ipc::{self, Notifier, TabletInput};
@@ -52,6 +54,9 @@ pub fn create_wakeup_notifier() -> (OwnedFd, Box<dyn Fn() + Send + Sync>) {
     });
     (read_fd, wake)
 }
+
+/// `evdev` has no name for it.
+const BTN_STYLUS3: EvKey = EvKey(0x149);
 
 fn is_position(abs_code: u16) -> bool {
     abs_code == AbsoluteAxisCode::ABS_X.0 || abs_code == AbsoluteAxisCode::ABS_Y.0
@@ -184,6 +189,11 @@ struct PenState {
     raw: (i32, i32),
     pressure: i32,
     tilt: (i32, i32),
+    /// The last value of every axis but the position, to bring the virtual pen
+    /// up to what the real one says.
+    axes: BTreeMap<u16, i32>,
+    /// The number of the pen itself, or 0.
+    serial: i32,
     /// Held keys: tools, tip and barrel buttons.
     held: Vec<u16>,
     moved: bool,
@@ -221,6 +231,8 @@ impl PenState {
             raw: (x.value, y.value),
             pressure: 0,
             tilt: (0, 0),
+            axes: BTreeMap::new(),
+            serial: 0,
             held: Vec::new(),
             moved: false,
             was_down: false,
@@ -231,6 +243,16 @@ impl PenState {
     }
 
     fn on_event(&mut self, ev: &InputEvent) {
+        match ev.event_type() {
+            // A pen that leaves says 0; its buttons are let go before that.
+            EventType::MISC if ev.code() == MiscCode::MSC_SERIAL.0 && ev.value() != 0 => {
+                self.serial = ev.value();
+            }
+            _ => {}
+        }
+        if ev.event_type() == EventType::ABSOLUTE && !is_position(ev.code()) {
+            self.axes.insert(ev.code(), ev.value());
+        }
         match ev.event_type() {
             EventType::ABSOLUTE => match AbsoluteAxisCode(ev.code()) {
                 AbsoluteAxisCode::ABS_X => {
@@ -279,6 +301,16 @@ impl PenState {
         };
         let left = std::mem::replace(&mut self.route, next);
         leaves.then_some(left)
+    }
+
+    /// Everything but the position, for a virtual pen that knows nothing of it yet.
+    fn arrival(&self) -> impl Iterator<Item = InputEvent> {
+        let serial = InputEvent::new(EventType::MISC.0, MiscCode::MSC_SERIAL.0, self.serial);
+        let axes = self.axes.iter();
+        let axes = axes.map(|(&axis, &value)| InputEvent::new(EventType::ABSOLUTE.0, axis, value));
+        let held = self.held.iter();
+        let held = held.map(|&key| InputEvent::new(EventType::KEY.0, key, 1));
+        axes.chain(held).chain((self.serial != 0).then_some(serial))
     }
 
     /// Position to report on this PC, if it changed in the frame that ended.
@@ -345,6 +377,27 @@ fn mouse_button_for(pen_button: u16) -> Option<u16> {
     }
 }
 
+/// Which button of the pen a key is, for apps.
+fn pen_button(code: u16) -> Option<Control> {
+    let number = match EvKey::new(code) {
+        EvKey::BTN_STYLUS => 1,
+        EvKey::BTN_STYLUS2 => 2,
+        BTN_STYLUS3 => 3,
+        _ => return None,
+    };
+    Some(Control::PenButton(number))
+}
+
+/// The keys of a pad, in the order in which libinput, and so Wayland, counts them.
+fn pad_buttons(dev: &Device) -> Vec<u16> {
+    let all = EvKey::BTN_0.code()..EvKey::BTN_TOOL_PEN.code();
+    let has = |code: &u16| {
+        dev.supported_keys()
+            .is_some_and(|keys| keys.contains(EvKey::new(*code)))
+    };
+    all.filter(has).collect()
+}
+
 /// What stands in for one pen: virtual devices here, or a virtual pen on
 /// another PC.
 struct VirtualPointer {
@@ -352,23 +405,27 @@ struct VirtualPointer {
     mouse: VirtualDevice,
     remote: PenSender,
     state: PenState,
+    /// What stands in for the pen on this PC. It follows the engine once the tip
+    /// is up, so a stroke is not cut in two.
+    mode: PointerMode,
     /// Events of the current input frame for this PC, without the position.
     frame: Vec<InputEvent>,
 }
 
 impl VirtualPointer {
-    fn new(dev: &Device, name: &str, remote: PenSender) -> io::Result<Self> {
+    fn new(dev: &Device, name: &str, remote: PenSender, mode: PointerMode) -> io::Result<Self> {
         Ok(Self {
             pen: build_virtual_pen(dev, name)?,
             mouse: build_virtual_mouse(dev, name)?,
             remote,
             state: PenState::new(dev)?,
+            mode,
             frame: Vec::new(),
         })
     }
 
     fn on_event(&mut self, engine: &TabletEngine, rule_idx: usize, ev: InputEvent) {
-        let mode = engine.pointer_mode(rule_idx);
+        let mode = self.mode;
         if ev.event_type() == EventType::SYNCHRONIZATION {
             self.finish_frame(engine, rule_idx, mode);
             return;
@@ -431,6 +488,39 @@ impl VirtualPointer {
         // Keep the allocation for the next frame.
         frame.clear();
         self.frame = frame;
+        let wanted = engine.pointer_mode(rule_idx);
+        if self.mode != wanted && !self.state.was_down {
+            self.change_mode(wanted);
+        }
+    }
+
+    fn change_mode(&mut self, mode: PointerMode) {
+        self.mode = mode;
+        let Route::Local(map) = &self.state.route else {
+            // Neither of them is in use here.
+            return;
+        };
+        let map = map.clone();
+        match mode {
+            PointerMode::Mouse => self.lift_local(),
+            PointerMode::Tablet => {
+                self.release_buttons();
+                if self.state.held.iter().any(|&key| is_tool(key)) {
+                    // It is over the tablet already, so bring it there whole.
+                    self.state.moved = true;
+                    let mut events: Vec<_> = self.state.arrival().collect();
+                    events.extend(
+                        self.state
+                            .local_position(map.as_ref())
+                            .into_iter()
+                            .flatten(),
+                    );
+                    if let Err(err) = self.pen.emit(&events) {
+                        eprintln!("omniput-tablet: virtual pen emit failed: {err}");
+                    }
+                }
+            }
+        }
     }
 
     /// Takes the virtual pen of this PC away from the surface.
@@ -439,7 +529,11 @@ impl VirtualPointer {
         // All of them, not only the held ones: a release in the current frame
         // has not reached the virtual pen. The kernel drops those already up.
         let tools = EvKey::BTN_TOOL_PEN.code()..=EvKey::BTN_TOOL_LENS.code();
-        let buttons = [EvKey::BTN_STYLUS.code(), EvKey::BTN_STYLUS2.code()];
+        let buttons = [
+            EvKey::BTN_STYLUS.code(),
+            EvKey::BTN_STYLUS2.code(),
+            BTN_STYLUS3.code(),
+        ];
         let events: Vec<_> = buttons
             .into_iter()
             .chain(tools)
@@ -473,6 +567,8 @@ struct ManagedDevice {
     rule_idx: usize,
     wheel_max: i32,
     device: Device,
+    /// Empty for a pen.
+    pad_buttons: Vec<u16>,
     /// Present for a pen, absent for a pad.
     pointer: Option<VirtualPointer>,
 }
@@ -505,11 +601,12 @@ struct Outputs {
     pens: PenSender,
     focus: Sender<Option<String>>,
     notifier: Notifier,
+    apps: Apps,
     ipc_override: Option<IpcEndpoint>,
 }
 
 impl Outputs {
-    fn dispatch(&mut self, events: Vec<TabletOutputEvent>, managed: &mut [ManagedDevice]) {
+    fn dispatch(&mut self, events: Vec<TabletOutputEvent>) {
         for ev in events {
             match ev {
                 TabletOutputEvent::KeyChordDown(keys) => {
@@ -527,12 +624,8 @@ impl Outputs {
                 TabletOutputEvent::OverlayPress(id) => ipc::send_overlay_command("press", &id),
                 TabletOutputEvent::OverlayRelease(id) => ipc::send_overlay_command("release", &id),
                 TabletOutputEvent::OverlayToggle(id) => ipc::send_overlay_command("toggle", &id),
-                TabletOutputEvent::PointerModeChanged(rule_idx, mode) => {
-                    for dev in managed.iter_mut().filter(|d| d.rule_idx == rule_idx) {
-                        if let Some(pointer) = &mut dev.pointer {
-                            pointer.release_buttons();
-                        }
-                    }
+                TabletOutputEvent::App { app, event } => self.apps.send(app, &event),
+                TabletOutputEvent::PointerModeChanged(_, mode) => {
                     eprintln!("omniput-tablet: pointer_mode -> {mode:?}");
                 }
                 TabletOutputEvent::OutlineDisplays(names) => {
@@ -587,7 +680,7 @@ fn scan_devices(engine: &TabletEngine, pens: &PenSender, managed: &mut Vec<Manag
             .map_or(0, |i| i.maximum);
 
         let pointer = if is_pen {
-            match VirtualPointer::new(&dev, &name, pens.clone()) {
+            match VirtualPointer::new(&dev, &name, pens.clone(), engine.pointer_mode(rule_idx)) {
                 Ok(pointer) => Some(pointer),
                 Err(err) => {
                     eprintln!("omniput-tablet: failed to create virtual pen for '{name}': {err}");
@@ -611,6 +704,11 @@ fn scan_devices(engine: &TabletEngine, pens: &PenSender, managed: &mut Vec<Manag
             path,
             rule_idx,
             wheel_max,
+            pad_buttons: if is_pen {
+                Vec::new()
+            } else {
+                pad_buttons(&dev)
+            },
             device: dev,
             pointer,
         });
@@ -621,6 +719,7 @@ pub fn run(
     wake_rx_fd: OwnedFd,
     input_rx: Receiver<TabletInput>,
     notifier: Notifier,
+    apps: Apps,
     ipc_override: Option<IpcEndpoint>,
 ) {
     let vkbd = match build_virtual_keyboard() {
@@ -636,6 +735,7 @@ pub fn run(
         pens: PenSender::spawn(notifier.clone()),
         focus: ipc::spawn_focus_mover(ipc_override.clone()),
         notifier,
+        apps,
         ipc_override,
     };
 
@@ -723,8 +823,16 @@ pub fn run(
                     Vec::new()
                 }
                 TabletInput::Command(command) => engine.run_command(None, &command),
+                TabletInput::AppFront { app, wanted } => {
+                    engine.update_front(app, wanted);
+                    Vec::new()
+                }
+                TabletInput::AppGone(app) => {
+                    engine.remove_app(app);
+                    Vec::new()
+                }
             };
-            outputs.dispatch(events, &mut managed);
+            outputs.dispatch(events);
             if rescan {
                 managed.clear();
             }
@@ -748,6 +856,36 @@ pub fn run(
                 Ok(events) => {
                     for ev in events {
                         let code = ev.code();
+                        if ev.event_type() == EventType::KEY && ev.value() != 2 {
+                            let control = match &dev.pointer {
+                                Some(_) => pen_button(code),
+                                None => dev
+                                    .pad_buttons
+                                    .iter()
+                                    .position(|&b| b == code)
+                                    .map(|n| Control::PadButton(n as u32)),
+                            };
+                            let serial = dev
+                                .pointer
+                                .as_ref()
+                                .map(|p| p.state.serial)
+                                .filter(|&s| s != 0);
+                            // As libinput has it: the 32 bits, without a sign.
+                            let pen = serial.map(|s| u64::from(s.cast_unsigned()));
+                            if let Some(control) = control
+                                && let Some(told) = engine.on_app_button(
+                                    dev.rule_idx,
+                                    is_stylus,
+                                    code,
+                                    control,
+                                    ev.value() == 1,
+                                    pen,
+                                )
+                            {
+                                pending_outputs.push(told);
+                                continue;
+                            }
+                        }
                         match ev.event_type() {
                             EventType::KEY
                                 if ev.value() != 2
@@ -764,6 +902,12 @@ pub fn run(
                                 if !is_stylus && code == AbsoluteAxisCode::ABS_WHEEL.0 =>
                             {
                                 let raw = ev.value();
+                                let (taken, told) =
+                                    engine.on_app_wheel(dev.rule_idx, raw, raw != 0, dev.wheel_max);
+                                pending_outputs.extend(told);
+                                if taken {
+                                    continue;
+                                }
                                 pending_outputs.extend(engine.on_wheel(
                                     dev.rule_idx,
                                     raw,
@@ -790,14 +934,14 @@ pub fn run(
             }
         }
         if !pending_outputs.is_empty() {
-            outputs.dispatch(pending_outputs, &mut managed);
+            outputs.dispatch(pending_outputs);
         }
         if !disconnected.is_empty() {
             for idx in disconnected.into_iter().rev() {
                 managed.swap_remove(idx);
             }
             let released = engine.release_all();
-            outputs.dispatch(released, &mut managed);
+            outputs.dispatch(released);
             scan_devices(&engine, &outputs.pens, &mut managed);
         }
     }

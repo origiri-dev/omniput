@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+  "crates/omniput-app",
   "crates/omniput-proto",
   "crates/omniput-config",
   "crates/omniput-net",
@@ -47,6 +48,7 @@ license = "GPL-3.0-or-later"
 unsafe_code = "forbid"
 
 [workspace.dependencies]
+omniput-app            = { path = "crates/omniput-app" }
 omniput-audio-core     = { path = "modules/audio-core" }
 omniput-backend        = { path = "crates/omniput-backend" }
 omniput-clipboard-core = { path = "modules/clipboard-core" }

@@ -19,6 +19,7 @@ Early workspace: shared protocol (`omniput.input.v1`, `omniput.net.v1`, `omniput
 
 ==[ Repository layout ]
 
+- (`crates/omniput-app`) For apps, not for omniput itself: while an app is in front, `omniput-tablet` gives it the tablet buttons it uses. No dependencies, and MIT or Apache-2.0 instead of GPL, so that any app may link it.
 - (`crates/omniput-proto`) Shared hot-path input events, Linux evdev key/button names, and protobuf wire encoding (`prost`) for `omniput.input.v1`, `omniput.net.v1`, and `omniput.ipc.v1`.
 - (`crates/omniput-config`) Declarative `.ctmt` user config (`config.ctmt`), core-managed group & layout state (`state.ctmt`), trust-store schema, and validation via `cotomet` (`serde_cotomet`).
 - (`crates/omniput-net`) Noise-encrypted UDP transport (`snow`), reliable key/button delivery, XX/KK pairing, cotomet trust store, and mDNS/DNS-SD peer discovery.

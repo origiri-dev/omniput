@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use omniput_app::{Control, Event as AppEvent, Wanted};
 use omniput_proto::KeyCode;
 
 use crate::config::{
@@ -11,7 +12,7 @@ use crate::config::{
 use crate::mapping::{Axis, Desktop, Display, PenMap, PlacedDisplay};
 
 /// High-level output action emitted by [`TabletEngine`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TabletOutputEvent {
     KeyChordDown(Vec<KeyCode>),
     KeyChordUp(Vec<KeyCode>),
@@ -31,6 +32,11 @@ pub enum TabletOutputEvent {
     FocusPc(Option<String>),
     /// Something the user asked for cannot be done.
     Notice(String),
+    /// For the app in front.
+    App {
+        app: u64,
+        event: AppEvent,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +104,20 @@ pub struct TabletEngine {
     desktop: Desktop,
     targets: Vec<TargetState>,
     map_revision: u64,
+    front: Option<FrontApp>,
+    /// What was pressed for an app, which gets the release too.
+    held_by_app: BTreeMap<(usize, bool, u16), (u64, Control)>,
+    /// Where the ring of a rule was last, for an app.
+    app_rings: BTreeMap<usize, i32>,
+}
+
+/// The app that uses the tablet now.
+#[derive(Debug)]
+struct FrontApp {
+    app: u64,
+    wanted: Wanted,
+    /// What each pen was before; for the app all are pens.
+    modes_before: BTreeMap<usize, PointerMode>,
 }
 
 /// Where the samples of a pen go.
@@ -158,6 +178,11 @@ impl TabletEngine {
             .enumerate()
             .map(|(i, r)| (i, r.pointer_mode))
             .collect();
+        if let Some(front) = &mut self.front {
+            front.modes_before = self.pointer_modes.clone();
+            let modes = self.pointer_modes.values_mut();
+            modes.for_each(|mode| *mode = PointerMode::Tablet);
+        }
         self.targets = initial_targets(&config);
         self.config = config;
         self.rings.clear();
@@ -429,6 +454,103 @@ impl TabletEngine {
             .unwrap_or_default()
     }
 
+    /// Follows an app that comes to the front, uses something else there, or, with
+    /// `None`, goes to the back.
+    pub fn update_front(&mut self, app: u64, wanted: Option<Wanted>) {
+        match (wanted, &mut self.front) {
+            (Some(wanted), Some(front)) => {
+                front.app = app;
+                front.wanted = wanted;
+            }
+            (Some(wanted), None) => {
+                let modes_before = self.pointer_modes.clone();
+                let modes = self.pointer_modes.values_mut();
+                modes.for_each(|mode| *mode = PointerMode::Tablet);
+                self.front = Some(FrontApp {
+                    app,
+                    wanted,
+                    modes_before,
+                });
+            }
+            // Another app may have come to the front before this one said so.
+            (None, Some(front)) if front.app == app => {
+                self.pointer_modes = std::mem::take(&mut front.modes_before);
+                self.front = None;
+            }
+            (None, _) => {}
+        }
+        self.app_rings.clear();
+    }
+
+    /// Forgets an app whose connection ended.
+    pub fn remove_app(&mut self, app: u64) {
+        self.update_front(app, None);
+        self.held_by_app.retain(|_, (of, _)| *of != app);
+    }
+
+    /// The app that uses `control` of the tablet of a rule. While the pen is on
+    /// another PC, so is what its buttons are for.
+    fn app_for(&self, rule_idx: usize, control: Control) -> Option<u64> {
+        let front = self.front.as_ref()?;
+        let state = self.targets.get(rule_idx)?;
+        let is_here = self.reached_remote(&state.current).is_none();
+        (self.config.enabled && is_here && front.wanted.has(control)).then_some(front.app)
+    }
+
+    /// Gives a button to the app that uses it. `None` if none does: then it does
+    /// what it is set to. A button pressed before the app came is released there.
+    pub fn on_app_button(
+        &mut self,
+        rule_idx: usize,
+        is_stylus: bool,
+        code: u16,
+        control: Control,
+        pressed: bool,
+        pen: Option<u64>,
+    ) -> Option<TabletOutputEvent> {
+        let key = (rule_idx, is_stylus, code);
+        if !pressed {
+            let (app, control) = self.held_by_app.remove(&key)?;
+            let event = AppEvent::Up { control };
+            return Some(TabletOutputEvent::App { app, event });
+        }
+        let app = self.app_for(rule_idx, control)?;
+        self.held_by_app.insert(key, (app, control));
+        let event = AppEvent::Down { control, pen };
+        Some(TabletOutputEvent::App { app, event })
+    }
+
+    /// Gives the ring to the app that uses it: whether one does, and what to tell it.
+    pub fn on_app_wheel(
+        &mut self,
+        rule_idx: usize,
+        raw: i32,
+        active: bool,
+        max_value: i32,
+    ) -> (bool, Option<TabletOutputEvent>) {
+        const RING: u32 = 0;
+        let Some(app) = self.app_for(rule_idx, Control::Ring(RING)) else {
+            return (false, None);
+        };
+        if let Some(ring) = self.rings.get_mut(&rule_idx) {
+            ring.reset();
+        }
+        if !active {
+            self.app_rings.remove(&rule_idx);
+            return (true, None);
+        }
+        let Some(before) = self.app_rings.insert(rule_idx, raw) else {
+            return (true, None);
+        };
+        let steps = max_value.max(1) + 1;
+        // The shorter way around.
+        let delta = (raw - before + steps / 2).rem_euclid(steps) - steps / 2;
+        let angle = delta as f32 / steps as f32 * std::f32::consts::TAU;
+        let event = AppEvent::Turn { ring: RING, angle };
+        let told = (delta != 0).then_some(TabletOutputEvent::App { app, event });
+        (true, told)
+    }
+
     /// Returns the index of the first matching device rule for `device_name`, if enabled.
     pub fn match_device(&self, device_name: &str) -> Option<usize> {
         if !self.config.enabled {
@@ -570,6 +692,10 @@ impl TabletEngine {
     pub fn release_all(&mut self) -> Vec<TabletOutputEvent> {
         let held = std::mem::take(&mut self.active_buttons);
         let mut out = Vec::with_capacity(held.len());
+        for (app, control) in std::mem::take(&mut self.held_by_app).into_values() {
+            let event = AppEvent::Up { control };
+            out.push(TabletOutputEvent::App { app, event });
+        }
         for (_, kind) in held {
             match kind {
                 ActiveButtonKind::Keys(keys) => out.push(TabletOutputEvent::KeyChordUp(keys)),
@@ -903,5 +1029,101 @@ mod tests {
         let (x1, y1) = map.fraction(1000, 500);
         assert!((x0 * 1920.0 - 2.0).abs() < 1e-6 && (x1 * 1920.0 - 1918.0).abs() < 1e-6);
         assert!((y1 - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn an_app_in_front_gets_what_it_uses() {
+        let mut engine = TabletEngine::new(sample_config());
+        engine.pointer_modes.insert(0, PointerMode::Mouse);
+        let pen = Control::PenButton(1);
+        let down = |app| TabletOutputEvent::App {
+            app,
+            event: AppEvent::Down {
+                control: pen,
+                pen: Some(0xa1),
+            },
+        };
+        let up = |app| TabletOutputEvent::App {
+            app,
+            event: AppEvent::Up { control: pen },
+        };
+        let press = |engine: &mut TabletEngine, pressed| {
+            engine.on_app_button(0, true, 0x14b, pen, pressed, Some(0xa1))
+        };
+
+        // Without an app it does what it is set to; that is released there, too.
+        assert_eq!(press(&mut engine, true), None);
+        assert_eq!(engine.on_button(0, true, 0x14b, true).len(), 1);
+        engine.update_front(7, Some(Wanted::Only(vec![pen])));
+        assert_eq!(engine.pointer_mode(0), PointerMode::Tablet);
+        assert_eq!(press(&mut engine, false), None);
+        assert_eq!(engine.on_button(0, true, 0x14b, false).len(), 1);
+
+        assert_eq!(press(&mut engine, true), Some(down(7)));
+        // What the app does not use stays as it is.
+        let pad = Control::PadButton(0);
+        assert_eq!(engine.on_app_button(0, false, 0x100, pad, true, None), None);
+        // It goes to the back meanwhile, and still gets the release.
+        engine.update_front(7, None);
+        assert_eq!(engine.pointer_mode(0), PointerMode::Mouse);
+        assert_eq!(press(&mut engine, false), Some(up(7)));
+
+        // Another app comes to the front before the first says it left.
+        engine.update_front(7, Some(Wanted::All));
+        engine.update_front(8, Some(Wanted::All));
+        engine.update_front(7, None);
+        assert_eq!(press(&mut engine, true), Some(down(8)));
+        // It crashes: nobody is told, and all is as before.
+        engine.remove_app(8);
+        assert_eq!(press(&mut engine, false), None);
+        assert_eq!(engine.pointer_mode(0), PointerMode::Mouse);
+    }
+
+    #[test]
+    fn a_new_configuration_keeps_the_pen_of_the_app_in_front() {
+        let mut config = sample_config();
+        config.devices[0].pointer_mode = PointerMode::Mouse;
+        let mut engine = TabletEngine::new(config.clone());
+        engine.update_front(1, Some(Wanted::All));
+        let pad = Control::PadButton(3);
+        assert!(
+            engine
+                .on_app_button(0, false, 0x103, pad, true, None)
+                .is_some()
+        );
+        // The devices are opened anew, so what is held is let go.
+        let event = AppEvent::Up { control: pad };
+        assert!(
+            engine
+                .update_config(config)
+                .contains(&TabletOutputEvent::App { app: 1, event })
+        );
+        assert_eq!(engine.pointer_mode(0), PointerMode::Tablet);
+        engine.remove_app(1);
+        assert_eq!(engine.pointer_mode(0), PointerMode::Mouse);
+    }
+
+    #[test]
+    fn the_ring_turns_for_the_app() {
+        let mut engine = TabletEngine::new(sample_config());
+        assert_eq!(engine.on_app_wheel(0, 70, true, 71), (false, None));
+        engine.update_front(1, Some(Wanted::Only(vec![Control::Ring(0)])));
+        let angle = |(taken, told): (bool, Option<TabletOutputEvent>)| {
+            assert!(taken);
+            told.map(|told| match told {
+                TabletOutputEvent::App {
+                    app: 1,
+                    event: AppEvent::Turn { ring: 0, angle },
+                } => (angle.to_degrees() / 5.0).round() as i32,
+                other => panic!("{other:?}"),
+            })
+        };
+        assert_eq!(angle(engine.on_app_wheel(0, 70, true, 71)), None);
+        // Past the top, the shorter way; a step is 5 degrees here.
+        assert_eq!(angle(engine.on_app_wheel(0, 1, true, 71)), Some(3));
+        assert_eq!(angle(engine.on_app_wheel(0, 70, true, 71)), Some(-3));
+        assert_eq!(angle(engine.on_app_wheel(0, 0, false, 71)), None);
+        // Touched anew elsewhere: that is no turn.
+        assert_eq!(angle(engine.on_app_wheel(0, 30, true, 71)), None);
     }
 }

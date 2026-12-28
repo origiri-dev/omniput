@@ -1,0 +1,12 @@
+[package]
+name              = "omniput-app"
+description       = "Lets an app in front use the buttons of a tablet that omniput has grabbed"
+version.workspace = true
+edition.workspace = true
+# Not GPL like the rest: any app may link it.
+license = "MIT OR Apache-2.0"
+
+[lints]
+workspace = true
+
+# Without dependencies, so that it costs an app nothing.

@@ -20,8 +20,9 @@ serde              = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 evdev                 = "0.13.2"
+omniput-app           = { workspace = true }
 origiri-theme         = { workspace = true }
-rustix                = { version = "1.1.6", features = ["event", "fs", "pipe"] }
+rustix                = { version = "1.1.6", features = ["event", "fs", "net", "pipe"] }
 serde_json            = { workspace = true }
 wayland-client        = "0.31.15"
 wayland-protocols     = { version = "0.32.13", features = ["client", "staging"] }
@@ -44,3 +45,7 @@ windows-sys = { version = "0.101.0", features = [
   "Win32_UI_Input_Pointer",
   "Win32_UI_WindowsAndMessaging",
 ] }
+
+[dev-dependencies]
+# The engine is tested on every system.
+omniput-app = { workspace = true }

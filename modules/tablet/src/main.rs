@@ -2,6 +2,8 @@
 
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+#[cfg(target_os = "linux")]
+mod apps;
 mod config;
 #[cfg(any(target_os = "linux", test))]
 mod engine;
@@ -97,11 +99,13 @@ fn main() {
         let wake_ctrl = std::sync::Arc::clone(&wake_arc);
         let wake_focus = std::sync::Arc::clone(&wake_arc);
         ipc::spawn_control_listener(tx.clone(), move || wake_ctrl());
+        let wake_apps = std::sync::Arc::clone(&wake_arc);
+        let apps = apps::spawn_listener(tx.clone(), move || wake_apps());
         hyprland::spawn_focus_listener(tx.clone(), move || wake_focus());
         ipc::spawn_module_worker(ipc_override.clone(), tx, notifier.clone(), move || {
             wake_arc();
         });
-        linux::run(wake_rx, rx, notifier, ipc_override);
+        linux::run(wake_rx, rx, notifier, apps, ipc_override);
     }
 
     #[cfg(target_os = "windows")]

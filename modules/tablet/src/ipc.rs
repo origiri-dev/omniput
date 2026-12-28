@@ -4,6 +4,8 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
+use omniput_app::Wanted;
 use omniput_ipc::IpcEndpoint;
 #[cfg(target_os = "linux")]
 use omniput_ipc::{IpcClient, default_ipc_endpoint};
@@ -64,6 +66,14 @@ pub enum TabletInput {
     FocusedDisplay(String),
     #[cfg(target_os = "linux")]
     Command(TabletCommand),
+    /// An app came to the front and uses these, or went to the back.
+    #[cfg(target_os = "linux")]
+    AppFront {
+        app: u64,
+        wanted: Option<Wanted>,
+    },
+    #[cfg(target_os = "linux")]
+    AppGone(u64),
 }
 
 /// Reports problems to the user through the daemon, once it is connected.
